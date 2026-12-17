@@ -2,7 +2,7 @@ module github.com/ArturSharafutdinov/PigeonDrop/backend/tools
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.12
 
 tool (
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
