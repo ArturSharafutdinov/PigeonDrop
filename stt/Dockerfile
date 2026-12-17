@@ -12,13 +12,18 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 HF_HOME=/mod
 # requirements.txt pins it together with everything it pulls in.
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
-# The model is fetched into HF_HOME once, from the Hugging Face repository that onnx-asr names, and its revision must be
-# the one that was measured: when this step stops with a mismatch the upstream model has changed, so run
-# stt/smoke-synthetic.sh (and the comparison in docs, if the text changed) before moving MODEL_REVISION. The cache
-# then belongs to the unprivileged user below, which only reads it.
-ARG MODEL_REVISION=52f237ef8ceb35228717b31a9f689eec2b5d704b
-RUN python -c "import onnx_asr; onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3', quantization='int8')" \
-    && test "$(cat /models/hub/models--istupakov--parakeet-tdt-0.6b-v3-onnx/refs/main)" = "$MODEL_REVISION" \
+# The model is fetched into HF_HOME once, at exactly the revision named below, and onnx-asr then loads it from the
+# cache without the network. The revision is the last one before the model's author re-uploaded the files on
+# 2026-12-12: from that upload on, the int8 model gave wrong text on x86-64 (the production VPS) while it still read
+# correctly on arm64, and the service answered with empty or garbled text without an error. Before moving
+# MODEL_REVISION, run the new revision on x86-64 (not only on a Mac) with real speech: stt/smoke.sh with the
+# recordings of docs/research/stt-benchmark, and compare the texts. The cache then belongs to the unprivileged user
+# below, which only reads it.
+ARG MODEL_REVISION=96a516af41686ac16739edcdf3f3292d8cab5789
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('istupakov/parakeet-tdt-0.6b-v3-onnx', revision='$MODEL_REVISION', allow_patterns=['config.json', 'vocab.txt', 'nemo128.onnx', '*.int8.onnx'])" \
+    && mkdir -p /models/hub/models--istupakov--parakeet-tdt-0.6b-v3-onnx/refs \
+    && printf '%s' "$MODEL_REVISION" > /models/hub/models--istupakov--parakeet-tdt-0.6b-v3-onnx/refs/main \
+    && HF_HUB_OFFLINE=1 python -c "import onnx_asr; onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3', quantization='int8')" \
     && chown -R 65532:65532 /models
 ENV HF_HUB_OFFLINE=1
 
