@@ -16,7 +16,7 @@ RUN pip install -r /tmp/requirements.txt
 # the one that was measured: when this step stops with a mismatch the upstream model has changed, so run
 # stt/smoke-synthetic.sh (and the comparison in docs, if the text changed) before moving MODEL_REVISION. The cache
 # then belongs to the unprivileged user below, which only reads it.
-ARG MODEL_REVISION=8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce
+ARG MODEL_REVISION=52f237ef8ceb35228717b31a9f689eec2b5d704b
 RUN python -c "import onnx_asr; onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3', quantization='int8')" \
     && test "$(cat /models/hub/models--istupakov--parakeet-tdt-0.6b-v3-onnx/refs/main)" = "$MODEL_REVISION" \
     && chown -R 65532:65532 /models
