@@ -223,6 +223,12 @@ func TestTheTextMessageIsRememberedForTheButton(t *testing.T) {
 
 // --- pressing it
 
+func TestTheUndoWindowIsFiveSecondsUnlessSet(t *testing.T) {
+	if got := (BotSettings{}).withDefaults().SeenUndo; got != 5*time.Second {
+		t.Errorf("default undo window = %s, want 5s", got)
+	}
+}
+
 func TestPressingSeenDeletesNothingYetAndPutsUndoUnderTheMessage(t *testing.T) {
 	e := newSeenEnv(t)
 	user := e.user("en")
