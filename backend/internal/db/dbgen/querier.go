@@ -18,12 +18,17 @@ type Querier interface {
 	// Telegram says the chat cannot be written to: the link stops being used until the person links again. Only the link
 	// to that chat: one made to another chat since is not blocked.
 	BlockTelegramLink(ctx context.Context, arg BlockTelegramLinkParams) (int64, error)
+	// "Undo" was pressed in time. No row: nothing was scheduled, or the deletion has been taken by the worker already.
+	CancelTelegramSeen(ctx context.Context, arg CancelTelegramSeenParams) (CancelTelegramSeenRow, error)
 	// Takes the oldest delivery that is ready: waiting and past its pause, and either its recording's text is no longer being
 	// made (done, failed or skipped, or recognition is off and there is no entry) or the time to wait for it is up; or
 	// running with a lease that has run out (its worker died). SKIP LOCKED lets several workers take different ones.
 	// The attempt is counted here; the caller gives it back when Telegram was not reached.
 	// No row when nothing is ready.
 	ClaimTelegramDelivery(ctx context.Context, arg ClaimTelegramDeliveryParams) (ClaimTelegramDeliveryRow, error)
+	// Takes a deletion whose time has come (or whose worker died: its lease ran out). From here "Undo" is too late.
+	// No row when nothing is due.
+	ClaimTelegramSeenDeletion(ctx context.Context, arg ClaimTelegramSeenDeletionParams) (ClaimTelegramSeenDeletionRow, error)
 	// Takes the oldest recording that is ready: waiting and past its pause, or running with a lease that has run out
 	// (its worker died). SKIP LOCKED lets several workers take different ones without waiting for each other.
 	// The attempt is counted here; the caller gives it back when the model was never reached.
@@ -98,6 +103,8 @@ type Querier interface {
 	FailTranscription(ctx context.Context, arg FailTranscriptionParams) (int64, error)
 	// Read-only look, to refuse an unusable code before spending a password hash on it.
 	FindUsableInvitation(ctx context.Context, arg FindUsableInvitationParams) (uuid.UUID, error)
+	// The messages are gone from the chat.
+	FinishTelegramSeenDeletion(ctx context.Context, messageID uuid.UUID) error
 	// The device behind a token. No row for an unknown token or a revoked device.
 	GetDeviceByTokenHash(ctx context.Context, tokenHash []byte) (GetDeviceByTokenHashRow, error)
 	GetMessage(ctx context.Context, arg GetMessageParams) (GetMessageRow, error)
@@ -180,6 +187,10 @@ type Querier interface {
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (uuid.UUID, error)
 	// Only an unused invitation can be withdrawn; a used one stays as the record of who came through it.
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (int64, error)
+	// "Seen" was pressed: delete the recording's messages from the chat at seen_until unless "Undo" comes first. Only for a
+	// recording sent to this chat, and only when nothing is scheduled yet (a second press changes nothing). No row: it was
+	// scheduled already, or is gone, or went to another chat. Returns the messages to put the "Undo" button under.
+	ScheduleTelegramSeen(ctx context.Context, arg ScheduleTelegramSeenParams) (ScheduleTelegramSeenRow, error)
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
 	// Decides that the recording is not going to the chat.
 	SkipTelegramDelivery(ctx context.Context, arg SkipTelegramDeliveryParams) (int64, error)

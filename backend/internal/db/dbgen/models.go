@@ -81,6 +81,8 @@ type TelegramDelivery struct {
 	ErrorCode      *string
 	LastError      *string
 	TextMessageID  *int64
+	SeenState      *string
+	SeenUntil      *time.Time
 }
 
 type TelegramLink struct {

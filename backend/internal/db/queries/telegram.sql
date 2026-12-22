@@ -139,7 +139,7 @@ WHERE user_id = sqlc.arg(user_id) AND chat_id = sqlc.arg(chat_id) AND blocked_at
 
 -- name: GetTelegramDelivery :one
 SELECT message_id, state, attempts, run_after, wait_until, locked_until, enqueued_at, finished_at, chat_id,
-       voice_message_id, with_text, error_code, last_error, text_message_id
+       voice_message_id, with_text, error_code, last_error, text_message_id, seen_state, seen_until
 FROM telegram_deliveries WHERE message_id = $1;
 
 -- The messages of a recording in the chat, for the "Seen" button, and the language of its account. Only for the
@@ -151,6 +151,40 @@ FROM telegram_deliveries d
 JOIN messages m ON m.id = d.message_id
 JOIN users u ON u.id = m.user_id
 WHERE d.message_id = sqlc.arg(message_id) AND d.chat_id = sqlc.arg(chat_id)::bigint;
+
+-- "Seen" was pressed: delete the recording's messages from the chat at seen_until unless "Undo" comes first. Only for a
+-- recording sent to this chat, and only when nothing is scheduled yet (a second press changes nothing). No row: it was
+-- scheduled already, or is gone, or went to another chat. Returns the messages to put the "Undo" button under.
+-- name: ScheduleTelegramSeen :one
+UPDATE telegram_deliveries
+SET seen_state = 'scheduled', seen_until = sqlc.arg(delete_at)::timestamptz
+WHERE message_id = sqlc.arg(message_id) AND chat_id = sqlc.arg(chat_id)::bigint AND seen_state IS NULL
+RETURNING voice_message_id, text_message_id;
+
+-- "Undo" was pressed in time. No row: nothing was scheduled, or the deletion has been taken by the worker already.
+-- name: CancelTelegramSeen :one
+UPDATE telegram_deliveries
+SET seen_state = NULL, seen_until = NULL
+WHERE message_id = sqlc.arg(message_id) AND chat_id = sqlc.arg(chat_id)::bigint AND seen_state = 'scheduled'
+RETURNING voice_message_id, text_message_id;
+
+-- Takes a deletion whose time has come (or whose worker died: its lease ran out). From here "Undo" is too late.
+-- No row when nothing is due.
+-- name: ClaimTelegramSeenDeletion :one
+UPDATE telegram_deliveries
+SET seen_state = 'deleting', seen_until = sqlc.arg(lease_until)::timestamptz
+WHERE message_id = (
+    SELECT d.message_id FROM telegram_deliveries d
+    WHERE d.seen_state IN ('scheduled', 'deleting') AND d.seen_until <= sqlc.arg(now)::timestamptz
+    ORDER BY d.seen_until, d.message_id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING message_id, chat_id, voice_message_id, text_message_id;
+
+-- The messages are gone from the chat.
+-- name: FinishTelegramSeenDeletion :exec
+UPDATE telegram_deliveries SET seen_state = 'deleted', seen_until = NULL WHERE message_id = $1;
 
 -- The operator's counts by state, for `pigeondrop telegram status`.
 -- name: CountTelegramDeliveries :many

@@ -111,6 +111,25 @@ func TestRemoveButtonsSendsAnEmptyKeyboard(t *testing.T) {
 	}
 }
 
+func TestSetButtonsReplacesTheKeyboard(t *testing.T) {
+	client, f := newFakeAPI(t, ok(`{"message_id":1234,"chat":{"id":9,"type":"private"}}`))
+	if err := client.SetButtons(context.Background(), 9, 1234, []Button{{Text: "↩ Undo", Data: "undo:x"}}); err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		ChatID      int64           `json:"chat_id"`
+		MessageID   int64           `json:"message_id"`
+		ReplyMarkup json.RawMessage `json:"reply_markup"`
+	}
+	if err := json.Unmarshal(f.calls[0].Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"inline_keyboard":[[{"callback_data":"undo:x","text":"↩ Undo"}]]}`
+	if f.calls[0].Method != "editMessageReplyMarkup" || body.ChatID != 9 || body.MessageID != 1234 || string(body.ReplyMarkup) != want {
+		t.Errorf("%s %+v %s", f.calls[0].Method, body, body.ReplyMarkup)
+	}
+}
+
 func TestGetUpdatesReadsPressesOnButtons(t *testing.T) {
 	client, _ := newFakeAPI(t, ok(`[
 		{"update_id":1,"callback_query":{"id":"c1","from":{"id":9,"is_bot":false,"language_code":"ru"},"message":{"message_id":88,"date":1790000000,"chat":{"id":9,"type":"private"},"voice":{"file_id":"X","duration":3}},"data":"seen:abc"}},
@@ -124,11 +143,12 @@ func TestGetUpdatesReadsPressesOnButtons(t *testing.T) {
 		t.Fatalf("updates = %+v", updates)
 	}
 	q := updates[0].CallbackQuery
-	if q == nil || q.ID != "c1" || q.From == nil || q.From.ID != 9 || q.From.LanguageCode != "ru" || q.Data != "seen:abc" || q.Message == nil || q.Message.MessageID != 88 || q.Message.Chat.ID != 9 {
+	if q == nil || q.ID != "c1" || q.From == nil || q.From.ID != 9 || q.From.LanguageCode != "ru" || q.Data != "seen:abc" || q.Message == nil || q.Message.MessageID != 88 || q.Message.Date != 1790000000 || q.Message.Chat.ID != 9 {
 		t.Errorf("press = %+v", q)
 	}
-	// A message older than 48 hours reaches the bot with its chat and id and nothing else; that is all the bot uses.
-	if old := updates[1].CallbackQuery; old == nil || old.Message == nil || old.Message.MessageID != 89 || old.Message.Chat.ID != 9 {
+	// A message older than 48 hours reaches the bot with its chat and id and no date (zero): the bot deletes such a
+	// message at once instead of scheduling the deletion.
+	if old := updates[1].CallbackQuery; old == nil || old.Message == nil || old.Message.MessageID != 89 || old.Message.Date != 0 || old.Message.Chat.ID != 9 {
 		t.Errorf("old press = %+v", old)
 	}
 }

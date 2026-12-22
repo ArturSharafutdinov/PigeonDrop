@@ -272,7 +272,7 @@ func startTelegram(ctx context.Context, cfg config.Config, q dbgen.Querier, tx t
 	for _, loop := range []struct {
 		name string
 		run  func(context.Context)
-	}{{"telegram bot", bot.Run}, {"telegram delivery worker", deliverer.Run}} {
+	}{{"telegram bot", bot.Run}, {"telegram delivery worker", deliverer.Run}, {"telegram seen deletions", bot.RunSeenDeletions}} {
 		running.Add(1)
 		go func() {
 			defer running.Done()

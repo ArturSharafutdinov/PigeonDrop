@@ -33,6 +33,31 @@ func (q *Queries) BlockTelegramLink(ctx context.Context, arg BlockTelegramLinkPa
 	return result.RowsAffected(), nil
 }
 
+const cancelTelegramSeen = `-- name: CancelTelegramSeen :one
+UPDATE telegram_deliveries
+SET seen_state = NULL, seen_until = NULL
+WHERE message_id = $1 AND chat_id = $2::bigint AND seen_state = 'scheduled'
+RETURNING voice_message_id, text_message_id
+`
+
+type CancelTelegramSeenParams struct {
+	MessageID uuid.UUID
+	ChatID    int64
+}
+
+type CancelTelegramSeenRow struct {
+	VoiceMessageID *int64
+	TextMessageID  *int64
+}
+
+// "Undo" was pressed in time. No row: nothing was scheduled, or the deletion has been taken by the worker already.
+func (q *Queries) CancelTelegramSeen(ctx context.Context, arg CancelTelegramSeenParams) (CancelTelegramSeenRow, error) {
+	row := q.db.QueryRow(ctx, cancelTelegramSeen, arg.MessageID, arg.ChatID)
+	var i CancelTelegramSeenRow
+	err := row.Scan(&i.VoiceMessageID, &i.TextMessageID)
+	return i, err
+}
+
 const claimTelegramDelivery = `-- name: ClaimTelegramDelivery :one
 UPDATE telegram_deliveries
 SET state = 'running', attempts = attempts + 1, locked_until = $1::timestamptz
@@ -68,6 +93,45 @@ func (q *Queries) ClaimTelegramDelivery(ctx context.Context, arg ClaimTelegramDe
 	row := q.db.QueryRow(ctx, claimTelegramDelivery, arg.LeaseUntil, arg.Now)
 	var i ClaimTelegramDeliveryRow
 	err := row.Scan(&i.MessageID, &i.Attempts)
+	return i, err
+}
+
+const claimTelegramSeenDeletion = `-- name: ClaimTelegramSeenDeletion :one
+UPDATE telegram_deliveries
+SET seen_state = 'deleting', seen_until = $1::timestamptz
+WHERE message_id = (
+    SELECT d.message_id FROM telegram_deliveries d
+    WHERE d.seen_state IN ('scheduled', 'deleting') AND d.seen_until <= $2::timestamptz
+    ORDER BY d.seen_until, d.message_id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING message_id, chat_id, voice_message_id, text_message_id
+`
+
+type ClaimTelegramSeenDeletionParams struct {
+	LeaseUntil time.Time
+	Now        time.Time
+}
+
+type ClaimTelegramSeenDeletionRow struct {
+	MessageID      uuid.UUID
+	ChatID         *int64
+	VoiceMessageID *int64
+	TextMessageID  *int64
+}
+
+// Takes a deletion whose time has come (or whose worker died: its lease ran out). From here "Undo" is too late.
+// No row when nothing is due.
+func (q *Queries) ClaimTelegramSeenDeletion(ctx context.Context, arg ClaimTelegramSeenDeletionParams) (ClaimTelegramSeenDeletionRow, error) {
+	row := q.db.QueryRow(ctx, claimTelegramSeenDeletion, arg.LeaseUntil, arg.Now)
+	var i ClaimTelegramSeenDeletionRow
+	err := row.Scan(
+		&i.MessageID,
+		&i.ChatID,
+		&i.VoiceMessageID,
+		&i.TextMessageID,
+	)
 	return i, err
 }
 
@@ -288,9 +352,19 @@ func (q *Queries) FailTelegramDelivery(ctx context.Context, arg FailTelegramDeli
 	return result.RowsAffected(), nil
 }
 
+const finishTelegramSeenDeletion = `-- name: FinishTelegramSeenDeletion :exec
+UPDATE telegram_deliveries SET seen_state = 'deleted', seen_until = NULL WHERE message_id = $1
+`
+
+// The messages are gone from the chat.
+func (q *Queries) FinishTelegramSeenDeletion(ctx context.Context, messageID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, finishTelegramSeenDeletion, messageID)
+	return err
+}
+
 const getTelegramDelivery = `-- name: GetTelegramDelivery :one
 SELECT message_id, state, attempts, run_after, wait_until, locked_until, enqueued_at, finished_at, chat_id,
-       voice_message_id, with_text, error_code, last_error, text_message_id
+       voice_message_id, with_text, error_code, last_error, text_message_id, seen_state, seen_until
 FROM telegram_deliveries WHERE message_id = $1
 `
 
@@ -312,6 +386,8 @@ func (q *Queries) GetTelegramDelivery(ctx context.Context, messageID uuid.UUID) 
 		&i.ErrorCode,
 		&i.LastError,
 		&i.TextMessageID,
+		&i.SeenState,
+		&i.SeenUntil,
 	)
 	return i, err
 }
@@ -560,6 +636,34 @@ func (q *Queries) ReleaseTelegramDelivery(ctx context.Context, arg ReleaseTelegr
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const scheduleTelegramSeen = `-- name: ScheduleTelegramSeen :one
+UPDATE telegram_deliveries
+SET seen_state = 'scheduled', seen_until = $1::timestamptz
+WHERE message_id = $2 AND chat_id = $3::bigint AND seen_state IS NULL
+RETURNING voice_message_id, text_message_id
+`
+
+type ScheduleTelegramSeenParams struct {
+	DeleteAt  time.Time
+	MessageID uuid.UUID
+	ChatID    int64
+}
+
+type ScheduleTelegramSeenRow struct {
+	VoiceMessageID *int64
+	TextMessageID  *int64
+}
+
+// "Seen" was pressed: delete the recording's messages from the chat at seen_until unless "Undo" comes first. Only for a
+// recording sent to this chat, and only when nothing is scheduled yet (a second press changes nothing). No row: it was
+// scheduled already, or is gone, or went to another chat. Returns the messages to put the "Undo" button under.
+func (q *Queries) ScheduleTelegramSeen(ctx context.Context, arg ScheduleTelegramSeenParams) (ScheduleTelegramSeenRow, error) {
+	row := q.db.QueryRow(ctx, scheduleTelegramSeen, arg.DeleteAt, arg.MessageID, arg.ChatID)
+	var i ScheduleTelegramSeenRow
+	err := row.Scan(&i.VoiceMessageID, &i.TextMessageID)
+	return i, err
 }
 
 const skipTelegramDelivery = `-- name: SkipTelegramDelivery :execrows

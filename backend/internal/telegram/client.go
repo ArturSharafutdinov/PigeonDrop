@@ -342,7 +342,13 @@ func (c *Client) DeleteMessage(ctx context.Context, chatID, messageID int64) err
 // RemoveButtons takes the buttons off a message and leaves the message as it is. Telegram answers "message is not
 // modified" (Rejected) when there were none.
 func (c *Client) RemoveButtons(ctx context.Context, chatID, messageID int64) error {
-	body, err := jsonBody(map[string]any{"chat_id": chatID, "message_id": messageID, "reply_markup": inlineKeyboard(nil)})
+	return c.SetButtons(ctx, chatID, messageID, nil)
+}
+
+// SetButtons replaces the buttons under a message (in one row) and leaves the message as it is. Telegram answers
+// "message is not modified" (Rejected) when they were the same already. Doing it twice is harmless.
+func (c *Client) SetButtons(ctx context.Context, chatID, messageID int64, buttons []Button) error {
+	body, err := jsonBody(map[string]any{"chat_id": chatID, "message_id": messageID, "reply_markup": inlineKeyboard(buttons)})
 	if err != nil {
 		return err
 	}

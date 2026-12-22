@@ -2,6 +2,8 @@ package db_test
 
 import (
 	"context"
+	"io/fs"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -51,6 +53,27 @@ func tableExists(t *testing.T, pool *pgxpool.Pool, table string) bool {
 // legacyVersion is the migration before the one that drops the tables of the Node prototype.
 const legacyVersion = 8
 
+// afterLegacy is how many migrations come after legacyVersion: the one that drops the old tables, and every later one,
+// which an upgrade from the legacy schema applies together with it.
+func afterLegacy(t *testing.T) int {
+	t.Helper()
+	files, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, f := range files {
+		version, err := strconv.Atoi(strings.SplitN(f, "_", 2)[0])
+		if err != nil {
+			t.Fatalf("migration %q: %v", f, err)
+		}
+		if version > legacyVersion {
+			n++
+		}
+	}
+	return n
+}
+
 // backToLegacy takes the database back to the schema with the two old tables, empty, the way production has them
 // until the migration that drops them is applied.
 func backToLegacy(t *testing.T, pool *pgxpool.Pool) {
@@ -74,11 +97,12 @@ func TestTheOldTablesAreDroppedWhenTheyAreEmpty(t *testing.T) {
 	pool := testdb.New(t)
 	backToLegacy(t, pool)
 
-	if pending, err := db.Pending(ctx, pool); err != nil || pending != 1 {
-		t.Fatalf("pending = %d, %v, want the one migration that drops them", pending, err)
+	want := afterLegacy(t)
+	if pending, err := db.Pending(ctx, pool); err != nil || pending != want {
+		t.Fatalf("pending = %d, %v, want %d: the migration that drops them and those after it", pending, err, want)
 	}
-	if applied, err := db.MigrateUp(ctx, pool); err != nil || applied != 1 {
-		t.Fatalf("MigrateUp applied %d, %v", applied, err)
+	if applied, err := db.MigrateUp(ctx, pool); err != nil || applied != want {
+		t.Fatalf("MigrateUp applied %d, %v, want %d", applied, err, want)
 	}
 	if tableExists(t, pool, "accounts") || tableExists(t, pool, "processed_uploads") {
 		t.Error("the old tables are still there")
@@ -111,16 +135,17 @@ func TestTheOldTablesAreNotDroppedWhileTheyHoldARow(t *testing.T) {
 			if err := pool.QueryRow(ctx, `SELECT count(*) FROM `+tc.table).Scan(&rows); err != nil || rows != 1 {
 				t.Errorf("rows left = %d, %v", rows, err)
 			}
-			if pending, err := db.Pending(ctx, pool); err != nil || pending != 1 {
-				t.Errorf("pending = %d, %v: the failed migration must not count as applied", pending, err)
+			want := afterLegacy(t)
+			if pending, err := db.Pending(ctx, pool); err != nil || pending != want {
+				t.Errorf("pending = %d, %v, want %d: the failed migration must not count as applied", pending, err, want)
 			}
 
 			// Once the row is gone, the same migration goes through.
 			if _, err := pool.Exec(ctx, tc.remove); err != nil {
 				t.Fatal(err)
 			}
-			if applied, err := db.MigrateUp(ctx, pool); err != nil || applied != 1 {
-				t.Fatalf("after the row was deleted: applied %d, %v", applied, err)
+			if applied, err := db.MigrateUp(ctx, pool); err != nil || applied != want {
+				t.Fatalf("after the row was deleted: applied %d, %v, want %d", applied, err, want)
 			}
 			if tableExists(t, pool, "accounts") || tableExists(t, pool, "processed_uploads") {
 				t.Error("the old tables are still there")

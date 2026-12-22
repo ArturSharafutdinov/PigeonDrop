@@ -35,6 +35,7 @@ const (
 	phraseTryAgain
 	phraseHelp
 	phraseTooOld
+	phraseUndoTooLate
 )
 
 // say returns the text of a phrase; page is the address of the page where a person signs in to link their chat.
@@ -57,6 +58,8 @@ func say(l language, p phrase, page string) string {
 			return "Не получилось, попробуйте ещё раз через минуту."
 		case phraseTooOld:
 			return "Telegram не позволяет боту удалять сообщения старше 48 часов. Удалите это сообщение сами."
+		case phraseUndoTooLate:
+			return fmt.Sprintf("Запись уже удалена из чата. Она осталась на странице %s.", page)
 		default:
 			return fmt.Sprintf("Я присылаю записи с ваших часов PigeonDrop: голосовое сообщение и его расшифровку.\n\nПривязать чат: откройте %s, войдите и нажмите «Привязать Telegram».\n/stop: отключить отправку в этот чат.", page)
 		}
@@ -78,6 +81,8 @@ func say(l language, p phrase, page string) string {
 		return "That did not work, please try again in a minute."
 	case phraseTooOld:
 		return "Telegram does not let a bot delete messages older than 48 hours. Please delete this message yourself."
+	case phraseUndoTooLate:
+		return fmt.Sprintf("The recording is already deleted from the chat. It is still on %s.", page)
 	default:
 		return fmt.Sprintf("I send you the recordings from your PigeonDrop watch: a voice message and its transcript.\n\nTo link this chat, open %s, sign in and press “Link Telegram”.\n/stop: stop sending recordings to this chat.", page)
 	}
@@ -89,6 +94,14 @@ func seenLabel(l language) string {
 		return "Просмотрено"
 	}
 	return "Seen"
+}
+
+// undoLabel is the text of the button that takes a press of "Seen" back, shown under the recording until it is deleted.
+func undoLabel(l language) string {
+	if l == langRU {
+		return "↩ Отменить"
+	}
+	return "↩ Undo"
 }
 
 // menu is the list of commands Telegram shows in the bot's menu, in each language.

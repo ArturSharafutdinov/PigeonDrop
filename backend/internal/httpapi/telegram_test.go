@@ -333,6 +333,10 @@ func (s *scriptedTelegram) DeleteMessage(context.Context, int64, int64) error { 
 
 func (s *scriptedTelegram) RemoveButtons(context.Context, int64, int64) error { return nil }
 
+func (s *scriptedTelegram) SetButtons(context.Context, int64, int64, []telegram.Button) error {
+	return nil
+}
+
 func (s *scriptedTelegram) SetMyCommands(context.Context, []telegram.Command, string) error {
 	return nil
 }
