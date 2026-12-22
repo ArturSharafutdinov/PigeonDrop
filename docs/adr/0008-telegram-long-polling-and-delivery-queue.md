@@ -12,7 +12,7 @@ A new recording should arrive in the person's Telegram as a voice message with i
 - The bot lives **inside the Go server** and receives updates by **long polling**: no public address and no new container.
 - **Delivery is a queue** like [the transcription one](0007-job-queues-in-postgresql.md), filled in the same transaction as the message and only for an account that is linked at that moment. The worker holds a recording back until its transcript is ready, **at most `TELEGRAM_WAIT` (3 minutes)**, and then sends the voice message with the text as its caption, or without text if none came.
 - A long transcript goes as a reply message; silence and failed transcription go as a plain voice message; a recording in the old raw format goes as text only.
-- The **Seen** button under a recording deletes it from the chat (never on the server); Telegram allows a bot to delete only within 48 hours.
+- The **Seen** button under a recording deletes it from the chat after a 15-second window in which an **Undo** button takes the press back (never on the server); Telegram allows a bot to delete only within 48 hours.
 - The token never reaches a log or an error text; the chat number is never given out by the API.
 
 ## Consequences

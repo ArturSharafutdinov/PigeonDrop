@@ -139,6 +139,7 @@ type Attachment struct {
 // Message is a message of the Bot API, with the fields the bot reads.
 type Message struct {
 	MessageID int64       `json:"message_id"`
+	Date      int64       `json:"date"` // Unix time; zero for a message more than 48 hours old that a button press carries
 	From      *User       `json:"from"`
 	Chat      Chat        `json:"chat"`
 	Text      string      `json:"text"`

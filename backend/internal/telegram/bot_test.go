@@ -44,6 +44,14 @@ type fakeTelegram struct {
 	deleteError map[int64]error // by message id: what deleting it answers (nil: it works)
 	unbuttoned  [][2]int64
 	unbuttonErr error
+	// Buttons put under a message by SetButtons: the message, and the text of each button.
+	buttoned     []buttonsSet
+	setButtonErr error
+}
+
+type buttonsSet struct {
+	Chat, Message int64
+	Texts, Data   []string
 }
 
 type callbackAnswer struct {
@@ -131,6 +139,18 @@ func (f *fakeTelegram) RemoveButtons(_ context.Context, chatID, messageID int64)
 	defer f.mu.Unlock()
 	f.unbuttoned = append(f.unbuttoned, [2]int64{chatID, messageID})
 	return f.unbuttonErr
+}
+
+func (f *fakeTelegram) SetButtons(_ context.Context, chatID, messageID int64, buttons []Button) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	set := buttonsSet{Chat: chatID, Message: messageID}
+	for _, b := range buttons {
+		set.Texts = append(set.Texts, b.Text)
+		set.Data = append(set.Data, b.Data)
+	}
+	f.buttoned = append(f.buttoned, set)
+	return f.setButtonErr
 }
 
 func (f *fakeTelegram) replies() []MessageParams {
