@@ -1,6 +1,6 @@
 // "Personal Server" (page/connection.js): the phone's half of taking over what the person entered in the Settings
 // App (setting/index.js) in the Zepp app. The Settings App keeps the address and the token in `settingsStorage`; the
-// watch asks for them with `getServerConfig` when the person presses the button, and keeps its own copy (utils/device.js)
+// watch asks for them with `getServerConfig` when the person presses the button, and keeps its own copy (zepp-link/device/device.js)
 // once they have confirmed it on the watch's screen. The phone does not push anything and keeps nothing else.
 //
 // Reply, always an object: { ok: true, configured: false }              nothing has been entered (both fields empty)
@@ -8,7 +8,7 @@
 //                          { ok: false, code: 'invalid_url' | 'invalid_token', error }   something is entered but not usable
 // The watch checks the reply again before it believes it (page/connection.js).
 
-import { normalizeServerUrl, isUsableToken } from '../utils/serverUrl'
+import { normalizeServerUrl, isUsableToken } from '../../zepp-link/device/serverUrl'
 
 // `settings` is the Side Service's global for the Settings App's storage. A phone where it is missing or throws has
 // nothing entered, as far as the watch can tell.

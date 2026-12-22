@@ -1,5 +1,5 @@
 // utils/oggOpus.js (wraps a Zepp recording into a standard Ogg/Opus file) and
-// app-side/base64.js. Everything is checked against the independent reference reader in
+// zepp-link/side/base64.js. Everything is checked against the independent reference reader in
 // helpers/ogg.mjs, not against the packer itself.
 
 import crypto from 'node:crypto'
@@ -7,7 +7,7 @@ import { generate, fileUrl } from './helpers/load.mjs'
 import { oggCrc32, readOgg, samePackets, zeppPackets } from './helpers/ogg.mjs'
 
 const packer = await import(fileUrl(generate('utils/oggOpus.js', {})))
-const b64 = await import(fileUrl(generate('app-side/base64.js', {})))
+const b64 = await import(fileUrl(generate('../zepp-link/side/base64.js', {})))
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }

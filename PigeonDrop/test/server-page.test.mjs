@@ -13,7 +13,7 @@ const timeouts = []
 globalThis.setTimeout = (fn, ms) => { timeouts.push({ fn, ms }); return timeouts.length }
 globalThis.clearTimeout = (id) => { if (timeouts[id - 1]) timeouts[id - 1].cleared = true }
 await import(fileUrl(generate('page/server.js', {
-  '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../utils/device': S, '../utils/serverUrl': generate('utils/serverUrl.js', {}),
+  '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../../zepp-link/device/device': S, '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}),
   '../utils/storageState': S, '../utils/uploadQueue': S, '../i18n': i18nModule(),
 })))
 settingsStub.setLanguage(settingsStub.ENGLISH)

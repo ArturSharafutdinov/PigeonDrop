@@ -54,7 +54,7 @@ A Mini Program is up to four separately running parts, configured in `app.json` 
 - **App Service / widgets** (`AppService`, `SecondaryWidget`, `AppWidget`) - background and shortcut-card parts, not used by every app.
 
 Device app <-> Side Service messages go through BLE, whose raw API is binary and size-limited; apps wrap it in
-`MessageBuilder`, a library vendored into the app as `shared/message.js` and `shared/message-side.js` (not an npm package; the
+`MessageBuilder`, a library vendored into the app (in PigeonDrop: `zepp-link/shared/message.js` and `zepp-link/shared/message-side.js`) (not an npm package; the
 copy to start from is `$SAMPLES/application/2.0/todo-list/shared/`; usage in
 `$DOCS/guides/best-practice/bluetooth-communication.mdx`). Large payloads must be sent in pieces (see gotchas).
 

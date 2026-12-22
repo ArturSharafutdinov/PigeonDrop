@@ -10,12 +10,14 @@ import { framedRecording, readOgg, sameAudio, samePackets, zeppPackets } from '.
 const FS = stubPath('fs.mjs'), DEPS = stubPath('upload-deps.mjs')
 const RECORDINGS = generate('utils/recordings.js', { '@zos/fs': FS })
 const STORAGE = generate('utils/storageState.js', { '@zos/fs': FS })
-const QUEUE = generate('utils/uploadQueue.js', { '@zos/fs': FS, './recordings': RECORDINGS, './device': DEPS, './storageState': STORAGE, '../config': DEPS, '../i18n': i18nModule() })
+const QUEUE = generate('utils/uploadQueue.js', { '@zos/fs': FS, './recordings': RECORDINGS, '../../zepp-link/device/device': DEPS, '../../zepp-link/device/chunkSender': generate('../zepp-link/device/chunkSender.js', { '@zos/fs': FS, './device': DEPS }), './storageState': STORAGE, '../config': DEPS, '../i18n': i18nModule() })
 const OGG = generate('utils/oggOpus.js', {})
-const BASE64 = generate('app-side/base64.js', {})
-const TIMEOUT = generate('app-side/timeout.js', {})
-const UPLOADS = generate('app-side/uploads.js', { '../utils/oggOpus': OGG, './base64': BASE64, './timeout': TIMEOUT })
-const { resolveServer } = await import(fileUrl(generate('utils/serverUrl.js', {})))   // what app-side/index.js uses to pick the server
+const BASE64 = generate('../zepp-link/side/base64.js', {})
+const TIMEOUT = generate('../zepp-link/side/timeout.js', {})
+const CHUNKS = generate('../zepp-link/side/chunks.js', {})
+const FORWARD = generate('../zepp-link/side/forward.js', { './timeout': TIMEOUT })
+const UPLOADS = generate('app-side/uploads.js', { '../utils/oggOpus': OGG, '../../zepp-link/side/base64': BASE64, '../../zepp-link/side/chunks': CHUNKS, '../../zepp-link/side/forward': FORWARD })
+const { resolveServer } = await import(fileUrl(generate('../zepp-link/device/serverUrl.js', {})))   // what app-side/index.js uses to pick the server
 const realSetTimeout = setTimeout
 const timerRequests = []                                         // how long each timer was asked to wait, before collapsing it
 globalThis.setTimeout = (fn, ms) => { timerRequests.push(ms); return realSetTimeout(fn, 0) }   // collapse every pacing/retry delay

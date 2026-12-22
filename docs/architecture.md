@@ -161,9 +161,9 @@ A missing reply looks the same from the watch whether the Zepp app on the phone 
 | `page/connection.js`, `page/server.js` | Where the recordings go: the menu (pair via QR code, take a Personal Server from the phone, go back to PigeonDrop) and the confirmation that shows the host and the number of waiting recordings before anything is saved. The menu leaves by `replace`, so the page the person comes back to is built afresh. |
 | `setting/` | The Settings App: the form in the Zepp app for the address and token of a Personal Server (`index.js`, built from the Zepp app's own widgets; `problems.js`, the checks of what was typed, tested outside the app). English only. |
 | `utils/uploadQueue.js` | The queue (section 3). |
-| `utils/recordings.js`, `utils/device.js`, `utils/storageState.js` | File naming and listing; the device token and, for a watch set up for a server of the person's own, that server's address; the last storage state the server reported. Corrupt files mean "not paired" / "no warning", never a crash. |
+| `utils/recordings.js`, `utils/storageState.js` | File naming and listing; the last storage state the server reported. Corrupt files mean "not paired" / "no warning", never a crash. |
 | `utils/relayCrypto.js` | The watch's half of the pairing page's "Personal server" tab: the secret for the QR code, opening the envelope (tag first), and the watch checking its own crypto. The page's half is not here; the test vector is `PigeonDrop/test/fixtures/relay-envelope-vector.json`. |
-| `utils/serverUrl.js` | Which addresses of a person's own server are taken (`https://host[:port][/path]` only) and which server a message from the watch is for. Shared by the watch, the Side Service and the Settings App; the cases are in `PigeonDrop/test/fixtures/server-url-cases.json`. |
+| `zepp-link/device/device.js`, `zepp-link/device/serverUrl.js` | The device token and, for a watch set up for a server of the person's own, that server's address (`device.js`). Which addresses of a person's own server are taken (`https://host[:port][/path]` only) and which server a message from the watch is for. Shared by the watch, the Side Service and the Settings App; the cases are in `PigeonDrop/test/fixtures/server-url-cases.json`. |
 | `utils/player.js`, `utils/screen.js`, `utils/linkProblem.js` | The one shared `Player`; holding the screen on for a bounded time; the texts for the two kinds of lost link. |
 | `i18n/` | English and Russian tables, `t(key, values)`. |
 | `config.js` | Local, not committed (`config.example.js` is the template): `SERVER_URL` and the limits. |
@@ -172,7 +172,11 @@ A missing reply looks the same from the watch whether the Zepp app on the phone 
 
 The Side Service has no screen. `index.js` dispatches requests from the watch by `type` (`uploadChunk`, `pairStart`, `pairPoll`, `checkServer`, `getServerConfig`, `ping`); `uploads.js` collects chunks in memory (an incomplete upload lives at most 10 minutes; if the Side Service restarts mid-upload the watch starts that recording again) and sends the finished file; `pairing.js` and `serverCheck.js` are the phone's halves of pairing (which also passes a relayed envelope on without opening it) and of the connection check; `serverConfig.js` reads what the person entered in the Settings App; `base64.js` converts with `Buffer` if the phone's runtime has it and plain JavaScript if not. A failure is always returned to the watch as `{ ok: false, ... }`, never thrown.
 
-### Vendored library (`PigeonDrop/shared/`)
+### The reusable part (`zepp-link/`)
+
+What has nothing to do with recordings was moved out of the app into `zepp-link/`, so that other watch apps can use the same mechanism: the chunked, acknowledged transfer (`device/chunkSender.js`, `side/chunks.js`), the call to a server with a deadline and told-apart failures (`side/forward.js`), the request router (`side/router.js`), the device token and address record (`device/device.js`, `device/serverUrl.js`) and the vendored `MessageBuilder`. The protocol, the deadlines, the error flags and what is and is not protected are specified in [`zepp-link-protocol.md`](zepp-link-protocol.md). PigeonDrop keeps what is its own: the queue and sweeps (`utils/uploadQueue.js`), the Ogg/Opus packing and the `/v1/messages` call (`app-side/uploads.js`), storage alerts, pairing and the pages.
+
+### Vendored library (`zepp-link/shared/`)
 
 `MessageBuilder`, copied (it is not an npm package) from Zepp's official sample apps under Apache-2.0. It cuts large payloads into BLE-sized packets and reassembles them. Treat it as third-party code; the two changes made to it are listed in the file headers and in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 

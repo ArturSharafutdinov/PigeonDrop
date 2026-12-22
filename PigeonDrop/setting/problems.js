@@ -1,12 +1,12 @@
 // What the Settings App (setting/index.js) says about the address and token the person typed. Kept apart from the
 // screen because the screen is built from the Zepp app's own widgets and cannot be tried outside it; these are plain
 // functions of the text, tested in test/settings-app.test.mjs. The rules are the ones the watch applies, from
-// utils/serverUrl.js, so what is accepted here is accepted there.
+// zepp-link/device/serverUrl.js, so what is accepted here is accepted there.
 //
 // Each function returns a sentence for the person, or null when there is nothing to say (including when the field is empty:
 // nobody is told off before they have typed).
 
-import { normalizeServerUrl, isUsableToken } from '../utils/serverUrl'
+import { normalizeServerUrl, isUsableToken } from '../../zepp-link/device/serverUrl'
 
 const ADDRESS_PROBLEMS = {
   not_text: 'Enter the address of your server.',

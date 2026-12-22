@@ -4,8 +4,8 @@ import { generate, fileUrl } from './helpers/load.mjs'
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
-const TIMEOUT = generate('app-side/timeout.js', {})
-const CHECK = generate('app-side/serverCheck.js', { './timeout': TIMEOUT })
+const TIMEOUT = generate('../zepp-link/side/timeout.js', {})
+const CHECK = generate('app-side/serverCheck.js', { '../../zepp-link/side/timeout': TIMEOUT })
 const { checkServer } = await import(fileUrl(CHECK))
 const calls = []
 let health, upload

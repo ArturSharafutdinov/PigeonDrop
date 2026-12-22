@@ -17,7 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VECTOR = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'relay-envelope-vector.json'), 'utf8'))
 const SOURCE = fs.readFileSync(path.join(HERE, '..', 'utils', 'relayCrypto.js'), 'utf8')
 
-const R = await import(fileUrl(generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), './serverUrl': generate('utils/serverUrl.js', {}) })))
+const R = await import(fileUrl(generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}) })))
 const logged = []
 console.log = new Proxy(console.log, { apply: (target, self, args) => { if (!String(args[0]).match(/^(\d+\.|  ok|  FAIL|\n)/)) logged.push(args); return Reflect.apply(target, self, args) } })
 

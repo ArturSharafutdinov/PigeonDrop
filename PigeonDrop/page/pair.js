@@ -1,11 +1,11 @@
 // Pairing screen: connects this watch to a person's account. Reached from "Pair via QR code" on
-// page/connection.js. (Pairing ends any setup for a server of the person's own: see saveDevice in utils/device.js.)
+// page/connection.js. (Pairing ends any setup for a server of the person's own: see saveDevice in zepp-link/device/device.js.)
 //
 // It follows RFC 8628 (the device authorization grant), with the phone's Side Service making the
 // network calls (app-side/pairing.js): the server gives this watch a short code and an address; the
 // watch shows them as a QR code and as text; the person opens the address on their phone, signs in,
 // checks the code against this screen and approves; meanwhile the watch asks every few seconds
-// whether that happened, and on the answer that it did, receives the device token (utils/device.js)
+// whether that happened, and on the answer that it did, receives the device token (zepp-link/device/device.js)
 // that every later upload carries. See docs/api.md and backend/README.md.
 //
 // The screen is held on while it waits, which has a limit (the code's lifetime), and a code that
@@ -22,7 +22,7 @@ import { createWidget, widget, align, prop, text_style } from '@zos/ui'
 import { px } from '@zos/utils'
 import { back, replace } from '@zos/router'
 import { getDeviceInfo } from '@zos/device'
-import { saveDevice } from '../utils/device'
+import { saveDevice } from '../../zepp-link/device/device'
 import { clearStorageState } from '../utils/storageState'
 import { retryPendingUploads } from '../utils/uploadQueue'
 import { holdScreen, releaseScreen } from '../utils/screen'

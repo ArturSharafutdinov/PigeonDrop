@@ -10,8 +10,8 @@ let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
 
 // ---- the phone's half ------------------------------------------------------------------------
-const TIMEOUT = generate('app-side/timeout.js', {})
-const PAIRING = generate('app-side/pairing.js', { './timeout': TIMEOUT })
+const TIMEOUT = generate('../zepp-link/side/timeout.js', {})
+const PAIRING = generate('app-side/pairing.js', { '../../zepp-link/side/timeout': TIMEOUT })
 const P = await import(fileUrl(PAIRING))
 const fetches = []
 let serverAnswer = null
@@ -85,9 +85,9 @@ Date.now = () => now
 const S = stubPath('pair-page.mjs')
 const I18N = i18nModule()
 const LINK = generate('utils/linkProblem.js', { '../i18n': I18N })   // the real texts: what the screen says is what is tested
-const RELAY_FILE = generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), './serverUrl': generate('utils/serverUrl.js', {}) })
+const RELAY_FILE = generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}) })
 const RELAY = await import(fileUrl(RELAY_FILE))   // the module the page uses: the same file, so the same instance
-const PAGE = generate('page/pair.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '@zos/device': S, '../utils/device': S, '../utils/storageState': S, '../utils/uploadQueue': S, '../utils/screen': S, '../utils/linkProblem': LINK, '../utils/relayCrypto': RELAY_FILE, '../i18n': I18N })
+const PAGE = generate('page/pair.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '@zos/device': S, '../../zepp-link/device/device': S, '../utils/storageState': S, '../utils/uploadQueue': S, '../utils/screen': S, '../utils/linkProblem': LINK, '../utils/relayCrypto': RELAY_FILE, '../i18n': I18N })
 await import(fileUrl(PAGE))
 
 // A scripted phone: each request waits for the test to answer it.

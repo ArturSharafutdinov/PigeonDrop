@@ -17,7 +17,7 @@ import {
   setActiveRecording,
   onUploadState,
 } from '../utils/uploadQueue'
-import { isPaired, isCustomServer } from '../utils/device'
+import { isPaired, isCustomServer } from '../../zepp-link/device/device'
 import { problemText } from '../utils/linkProblem'
 import { t } from '../i18n'
 import { MAX_RECORDING_SECONDS } from '../config'

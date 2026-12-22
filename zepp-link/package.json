@@ -1,0 +1,13 @@
+{
+  "name": "zepp-link",
+  "version": "0.1.0",
+  "description": "Watch (Zepp OS device app) to phone (Side Service) to server: chunked, acknowledged transfer with a device token and told-apart failures",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
