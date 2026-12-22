@@ -46,7 +46,7 @@ type BotSettings struct {
 	// ConflictPause is the wait when another process receives the bot's messages (default 15 s).
 	ConflictPause time.Duration
 	// SeenUndo is how long a recording stays in the chat after "Seen" was pressed, during which "Undo" takes the press
-	// back (default 15 s).
+	// back (default 5 s).
 	SeenUndo time.Duration
 	// SeenLease is how long a worker that took a deletion has to finish it; after that another one may take it
 	// (default 1 minute). SeenPoll is how often the worker looks for deletions that are due (default 1 s).
@@ -73,7 +73,7 @@ func (s BotSettings) withDefaults() BotSettings {
 		s.ConflictPause = 15 * time.Second
 	}
 	if s.SeenUndo <= 0 {
-		s.SeenUndo = 15 * time.Second
+		s.SeenUndo = 5 * time.Second
 	}
 	if s.SeenLease <= 0 {
 		s.SeenLease = time.Minute

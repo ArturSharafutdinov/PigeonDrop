@@ -297,7 +297,7 @@ stateDiagram-v2
 ```
 
 - **Transcription** sends the WAV to the speech service one recording at a time. A service that cannot be reached does not count as an attempt (it is given back); a recording that failed after the model had it does, up to a limit. The text shows on the web page, in `GET /v1/messages` and in the archive; the watch does not see it. If a recording fails, the page offers *Retry* (`POST /v1/messages/{id}/transcribe`).
-- **Telegram delivery** has the same states plus a wait: it holds a recording back for up to `TELEGRAM_WAIT` so that the voice message goes out with its transcript under it, and sends it without the text if the text does not come in time. The *Seen* button under a recording deletes it from the chat 15 seconds later, and an *Undo* button takes the press back in the meantime (the pending deletion is a state of the delivery row, so it survives a restart; Telegram does not let a bot delete messages older than 48 hours).
+- **Telegram delivery** has the same states plus a wait: it holds a recording back for up to `TELEGRAM_WAIT` so that the voice message goes out with its transcript under it, and sends it without the text if the text does not come in time. The *Seen* button under a recording deletes it from the chat 5 seconds later, and an *Undo* button takes the press back in the meantime (the pending deletion is a state of the delivery row, so it survives a restart; Telegram does not let a bot delete messages older than 48 hours).
 - The workers run under `internal/supervise`: a panic is logged with its stack and the loop restarts after a pause that doubles up to a minute.
 
 ## 9. What is verified and what is not
