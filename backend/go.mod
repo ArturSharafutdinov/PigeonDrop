@@ -10,7 +10,7 @@ require (
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/tphakala/go-opus v1.1.0 // the last release that builds with Go 1.26: v1.2.0 and later need Go 1.27
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 )
