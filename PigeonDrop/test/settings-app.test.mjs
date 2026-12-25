@@ -4,8 +4,8 @@ import { generate, fileUrl } from './helpers/load.mjs'
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
-const SERVER_URL = generate('utils/serverUrl.js', {})
-const { addressProblem, tokenProblem, isReady } = await import(fileUrl(generate('setting/problems.js', { '../utils/serverUrl': SERVER_URL })))
+const SERVER_URL = generate('../zepp-link/device/serverUrl.js', {})
+const { addressProblem, tokenProblem, isReady } = await import(fileUrl(generate('setting/problems.js', { '../../zepp-link/device/serverUrl': SERVER_URL })))
 const { normalizeServerUrl } = await import(fileUrl(SERVER_URL))
 
 console.log('1. the address')

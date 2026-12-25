@@ -1,4 +1,4 @@
-// Stands in for everything page/connection.js and page/server.js import, except the address rules (utils/serverUrl.js)
+// Stands in for everything page/connection.js and page/server.js import, except the address rules (zepp-link/device/serverUrl.js)
 // and the texts (i18n), which are real.
 export const widgets = []
 export const widget = { TEXT: 'TEXT', BUTTON: 'BUTTON' }, align = { CENTER_H: 1, CENTER_V: 1 }, prop = { MORE: 'MORE' }, text_style = { WRAP: 1 }
@@ -9,7 +9,7 @@ export const replace = (o) => calls.push({ fn: 'replace', url: o.url, params: o.
 export const back = () => calls.push({ fn: 'back' })
 export const push = (o) => calls.push({ fn: 'push', url: o.url })
 
-// utils/device.js
+// zepp-link/device/device.js
 export const state = { paired: true, custom: false, label: null, failSave: false }
 export const isPaired = () => state.paired
 export const isCustomServer = () => state.custom

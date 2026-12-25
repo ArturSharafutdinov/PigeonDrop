@@ -14,7 +14,7 @@ import { framedRecording } from './helpers/ogg.mjs'
 const FS = stubPath('fs.mjs'), DEPS = stubPath('upload-deps.mjs')
 const RECORDINGS = generate('utils/recordings.js', { '@zos/fs': FS })
 const STORAGE = generate('utils/storageState.js', { '@zos/fs': FS })
-const QUEUE = generate('utils/uploadQueue.js', { '@zos/fs': FS, './recordings': RECORDINGS, './device': DEPS, './storageState': STORAGE, '../config': DEPS, '../i18n': i18nModule() })
+const QUEUE = generate('utils/uploadQueue.js', { '@zos/fs': FS, './recordings': RECORDINGS, '../../zepp-link/device/device': DEPS, '../../zepp-link/device/chunkSender': generate('../zepp-link/device/chunkSender.js', { '@zos/fs': FS, './device': DEPS }), './storageState': STORAGE, '../config': DEPS, '../i18n': i18nModule() })
 
 const realSetTimeout = setTimeout
 globalThis.setTimeout = (fn) => realSetTimeout(fn, 0)       // collapse every pacing and retry delay

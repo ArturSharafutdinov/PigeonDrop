@@ -5,7 +5,7 @@ import { generate, fileUrl } from './helpers/load.mjs'
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
-const { getServerConfig } = await import(fileUrl(generate('app-side/serverConfig.js', { '../utils/serverUrl': generate('utils/serverUrl.js', {}) })))
+const { getServerConfig } = await import(fileUrl(generate('app-side/serverConfig.js', { '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}) })))
 let stored = {}
 globalThis.settings = { settingsStorage: { getItem: (key) => (key in stored ? stored[key] : undefined) } }
 const ask = (values) => { stored = values; return getServerConfig() }

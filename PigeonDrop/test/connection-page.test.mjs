@@ -10,7 +10,7 @@ const S = stubPath('connection-pages.mjs')
 let opts
 globalThis.Page = (o) => { opts = o }
 await import(fileUrl(generate('page/connection.js', {
-  '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../utils/device': S, '../utils/serverUrl': generate('utils/serverUrl.js', {}), '../i18n': i18nModule(),
+  '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../../zepp-link/device/device': S, '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}), '../i18n': i18nModule(),
 })))
 settingsStub.setLanguage(settingsStub.ENGLISH)
 const flush = () => new Promise((resolve) => setImmediate(resolve))

@@ -5,14 +5,14 @@
 //   stage 'upload' - the upload route answered something unexpected.
 // The token is checked with an upload request that has no body: the server looks at the token first and refuses
 // the empty request with 400, so nothing is stored. Each call has a deadline shorter than the watch's wait
-// (REQUEST_TIMEOUT in page/settings.js), as in app-side/timeout.js.
+// (REQUEST_TIMEOUT in page/settings.js), as in zepp-link/side/timeout.js.
 //
 // A watch set up for a server of the person's own (the message carries its `serverUrl`) is checked by the upload
 // request alone: such a server is only required to take uploads (docs/api.md), so it may have no /healthz, and a
 // check that fails for that would blame a server that works. Without a token there is nothing to check for such a
 // watch: it says the token is missing (stage 'token') rather than that all is well.
 
-import { withTimeout } from './timeout'
+import { withTimeout } from '../../zepp-link/side/timeout'
 
 const STEP_TIMEOUT_MS = 10 * 1000
 

@@ -1,4 +1,4 @@
-// Stands in for everything app-side/index.js imports except the choice of server (utils/serverUrl.js), which is real.
+// Stands in for everything app-side/index.js imports except the choice of server (zepp-link/device/serverUrl.js), which is real.
 export const SERVER_URL = 'https://default.example'
 export const log = []      // which part was called, and with which server address
 export const handlers = {} // what the Side Service registered with the message channel

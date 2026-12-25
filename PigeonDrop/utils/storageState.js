@@ -2,7 +2,7 @@
 // carries it ({ state: 'ok' | 'nearly_full' | 'full', ... }, docs/api.md); the main page shows a warning for the
 // last two. The server cannot reach the watch by itself, so this is the only way the person hears about it, and
 // the state is kept in a small file so the warning is still there when the app is opened again, until a later
-// upload says there is room again. Same @zos/fs pattern as utils/device.js.
+// upload says there is room again. Same @zos/fs pattern as zepp-link/device/device.js.
 
 import { readFileSync, writeFileSync, rmSync } from '@zos/fs'
 

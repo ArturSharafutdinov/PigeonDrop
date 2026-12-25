@@ -1,4 +1,4 @@
-// utils/serverUrl.js: which addresses of a person's own server are taken, and which server a request is for.
+// zepp-link/device/serverUrl.js: which addresses of a person's own server are taken, and which server a request is for.
 // The table of cases is test/fixtures/server-url-cases.json, shared with the web page that hands an address to the watch.
 
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import { generate, fileUrl } from './helpers/load.mjs'
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
-const { normalizeServerUrl, resolveServer, isUsableToken } = await import(fileUrl(generate('utils/serverUrl.js', {})))
+const { normalizeServerUrl, resolveServer, isUsableToken } = await import(fileUrl(generate('../zepp-link/device/serverUrl.js', {})))
 const CASES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'server-url-cases.json'), 'utf8'))
 
 console.log('1. the table of cases (' + CASES.length + ')')

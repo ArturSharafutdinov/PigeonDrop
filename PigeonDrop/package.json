@@ -14,7 +14,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\" \"../zepp-link/test/*.test.mjs\""
   },
   "devDependencies": {
     "@zeppos/device-types": "^4.0.0"

@@ -1,12 +1,12 @@
 // Settings screen: where the watch sends its recordings (page/connection.js: pairing with an account,
-// page/pair.js, which leaves the device token in utils/device.js, or a server of the person's own),
+// page/pair.js, which leaves the device token in zepp-link/device/device.js, or a server of the person's own),
 // the connection check, and clearing the watch's memory of recordings. Reached from the Settings button
 // on the main page.
 
 import { createWidget, widget, align, prop, text_style } from '@zos/ui'
 import { px } from '@zos/utils'
 import { push } from '@zos/router'
-import { isPaired, getDeviceToken, getServerUrl, isCustomServer, serverLabel } from '../utils/device'
+import { isPaired, getDeviceToken, getServerUrl, isCustomServer, serverLabel } from '../../zepp-link/device/device'
 import { listRecordings } from '../utils/recordings'
 import { clearAllRecordings } from '../utils/uploadQueue'
 import { t } from '../i18n'

@@ -12,8 +12,8 @@ const S = stubPath('app-side-index.mjs')
 let service
 globalThis.AppSideService = (options) => { service = options }
 await import(fileUrl(generate('app-side/index.js', {
-  '../shared/message-side': S, '../config': S, './uploads': S, './pairing': S, './serverCheck': S, './serverConfig': S,
-  '../utils/serverUrl': generate('utils/serverUrl.js', {}),
+  '../../zepp-link/shared/message-side': S, '../../zepp-link/side/router': generate('../zepp-link/side/router.js', {}), '../config': S, './uploads': S, './pairing': S, './serverCheck': S, './serverConfig': S,
+  '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}),
 })))
 service.onInit()
 

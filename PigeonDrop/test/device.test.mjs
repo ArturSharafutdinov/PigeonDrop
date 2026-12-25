@@ -1,9 +1,9 @@
-// utils/device.js: the device token the watch keeps after pairing, and the address of the person's own server if it has one.
+// zepp-link/device/device.js: the device token the watch keeps after pairing, and the address of the person's own server if it has one.
 
 import fs from 'fs'; import os from 'os'; import path from 'path'
 import { ctl } from './stubs/fs.mjs'
 import { generate, fileUrl, stubPath } from './helpers/load.mjs'
-const DEVICE = generate('utils/device.js', { '@zos/fs': stubPath('fs.mjs'), './serverUrl': generate('utils/serverUrl.js', {}) })
+const DEVICE = generate('../zepp-link/device/device.js', { '@zos/fs': stubPath('fs.mjs'), './serverUrl': generate('../zepp-link/device/serverUrl.js', {}) })
 let n = 0, failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
 const fresh = async () => { ctl.root = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-')); return import(fileUrl(DEVICE) + '?t=' + ++n) }

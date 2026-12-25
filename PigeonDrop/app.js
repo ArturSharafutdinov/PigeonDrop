@@ -4,7 +4,7 @@
 // the connection should only be created/torn down once per app lifetime, not
 // per page.
 
-import { MessageBuilder } from './shared/message'
+import { MessageBuilder } from '../zepp-link/shared/message'
 import { getPackageInfo } from '@zos/app'
 import * as ble from '@zos/ble'
 import { retryPendingUploads } from './utils/uploadQueue'

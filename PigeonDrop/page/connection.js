@@ -13,8 +13,8 @@
 import { createWidget, widget, align, prop, text_style } from '@zos/ui'
 import { px } from '@zos/utils'
 import { replace } from '@zos/router'
-import { isPaired, isCustomServer, serverLabel } from '../utils/device'
-import { normalizeServerUrl, isUsableToken } from '../utils/serverUrl'
+import { isPaired, isCustomServer, serverLabel } from '../../zepp-link/device/device'
+import { normalizeServerUrl, isUsableToken } from '../../zepp-link/device/serverUrl'
 import { t } from '../i18n'
 
 const REQUEST_TIMEOUT = 15000

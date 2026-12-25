@@ -4,12 +4,12 @@ PigeonDrop's own code and documents are licensed under the [MIT License](LICENSE
 
 ## Included in this repository
 
-### MessageBuilder (`PigeonDrop/shared/`)
+### MessageBuilder (`zepp-link/shared/`)
 
 The Bluetooth messaging library of the Zepp OS sample apps, copied into the watch app and the Side Service because it is not published as a package.
 
 - Source: <https://github.com/zepp-health/zeppos-samples>, `application/2.0/todo-list/shared/`
-- License: [Apache License 2.0](PigeonDrop/shared/LICENSE)
+- License: [Apache License 2.0](zepp-link/shared/LICENSE)
 - Copyright (c) 2021-present Zepp Health. All Rights Reserved.
 - `data.js`, `defer.js` and `event.js` are unmodified. `message.js` and `message-side.js` are modified: the debug flag `DEBUG` is set to `false` (the upstream value made sending a recording crawl, see the comment in the file), `message-side.js` falls back to a no-op logger when the global `Logger` does not exist, and the comments that were written in Chinese are translated into English. Each file says so in its header.
 

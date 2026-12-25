@@ -7,15 +7,13 @@
 // beyond a small settingsStorage key-value store - so the watch (which has
 // proven @zos/fs storage) is the only source of truth.
 //
-// Sending: a recording is NOT sent as one message. A 60 s recording is ~160 KB
-// (~212 KB as base64); pushed as a single MessageBuilder call() it became ~60 BLE
-// packets queued in one synchronous loop, which overran the BLE send queue and
-// failed silently. It is sent instead as numbered chunks of CHUNK_BYTES with
-// request(), one at a time: the phone's reply to each chunk is the flow control,
-// the reply to the last chunk carries the server's answer, and only that reply
-// marks the recording uploaded. See app-side/uploads.js for the phone half.
+// Sending: a recording is NOT sent as one message but as numbered, individually acknowledged chunks, one at a
+// time (zepp-link/device/chunkSender.js; the protocol is in docs/zepp-link-protocol.md). The phone's reply to the
+// last chunk carries the server's answer, and only that reply marks the recording uploaded. See app-side/uploads.js
+// for the phone half. This file is what is PigeonDrop's own: which recording goes next, the sweeps and their triggers,
+// pruning, and what to tell the screen.
 //
-// Every chunk carries the device token (utils/device.js) that the watch received when it was
+// Every chunk carries the device token (zepp-link/device/device.js) that the watch received when it was
 // paired; the phone presents it to the server with the final request. A watch that has not
 // been paired sends nothing: recordings stay queued, and the sweep reports state 'unpaired' so
 // the screen can say how to fix it. If the server refuses the token (the device was revoked)
@@ -36,30 +34,16 @@
 // Depends one-way on ./recordings (not the other way around) so there's no
 // circular import between "what recordings exist" and "which are uploaded".
 
-import { readFileSync, writeFileSync, rmSync, openSync, readSync, closeSync, statSync, O_RDONLY } from '@zos/fs'
+import { readFileSync, writeFileSync, rmSync } from '@zos/fs'
 import { RECORDINGS_DIR, listRecordings } from './recordings'
-import { getDeviceToken, isPaired, clearDevice, getServerUrl, isCustomServer, dropCustomToken } from './device'
+import { isPaired, clearDevice, isCustomServer, dropCustomToken } from '../../zepp-link/device/device'
+import { sendFileWithRestart, pingPhone, linkKind } from '../../zepp-link/device/chunkSender'
 import { storageStateOf, getStorageState, saveStorageState, clearStorageState } from './storageState'
 import { MAX_RECORDINGS, MAX_PENDING_RECORDINGS } from '../config'
 import { t } from '../i18n'
 
 const UPLOADS_INDEX_FILE = 'uploads.json'
 
-// Raw file bytes per chunk. MUST stay a multiple of 3: every chunk is then
-// base64-encoded on its own without '=' padding, so the phone can join the
-// strings into the base64 of the whole file without decoding anything.
-const CHUNK_BYTES = 15 * 1024
-// A chunk that is not the last is acknowledged by the phone at once, so a phone that is there answers within
-// seconds. The last chunk's reply carries the server's answer: the phone waits up to 30 s for the server
-// (app-side/uploads.js) before it answers "cannot reach it", so this wait must be longer than that.
-const CHUNK_TIMEOUT_MS = 30 * 1000
-const LAST_CHUNK_TIMEOUT_MS = 60 * 1000
-const CHUNK_RETRIES = 2 // extra attempts per chunk before the recording is given up on
-const CHUNK_RETRY_DELAY_MS = 1000
-// Before a sweep sends anything the phone is asked whether it is there at all (a request any reply to
-// satisfies), so that a Zepp app that does not answer is found in seconds, not after the first chunk's retries.
-const PING_TIMEOUT_MS = 10 * 1000
-const PING_RETRIES = 1
 const RETRY_PACING_MS = 300 // pause between two recordings in one sweep
 
 // A sweep that shows no sign of life for this long is taken to be dead (its page was torn down, say), so that it cannot
@@ -176,7 +160,7 @@ export function pendingRecordings() {
 //   { state: 'unpaired', pending, revoked, custom }   nothing was sent because the watch has no token to send;
 //                                                     revoked is true when the server just refused its token;
 //                                                     custom is true when the watch is set up for the person's own
-//                                                     server (utils/device.js): then it is a token that is missing,
+//                                                     server (zepp-link/device/device.js): then it is a token that is missing,
 //                                                     and the watch has not gone back to the PigeonDrop server
 //   { state: 'alert', alert }                         a storage warning from a sweep that ran while nobody was
 //                                                     listening (no page open); only `alert` is meant
@@ -268,171 +252,6 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-// A problem with one particular file. Marked so the sweep can tell it from a
-// transport/server failure (see retryPendingUploads).
-function fileError(message) {
-  const err = new Error(message)
-  err.local = true
-  return err
-}
-
-function encode(bytes) {
-  return Buffer.from(bytes).toString('base64')
-}
-
-// Chunk-by-chunk access to one recording: read(index) returns that chunk
-// base64-encoded, close() releases the file. Normally each slice is read straight
-// from the file, so memory stays flat however long the recording is. If the file
-// cannot be opened that way, the whole file is read once and sliced instead - a
-// recording is at most MAX_RECORDING_SECONDS long, so this is affordable, and it
-// beats giving up on a file the watch can plainly read.
-function openReader(path, size) {
-  const fd = openSync({ path, flag: O_RDONLY })
-
-  if (typeof fd === 'number' && fd >= 0) {
-    return {
-      read(index) {
-        const expected = Math.min(CHUNK_BYTES, size - index * CHUNK_BYTES)
-        const buffer = new ArrayBuffer(CHUNK_BYTES)
-        const bytesRead = readSync({ fd, buffer, options: { offset: 0, length: CHUNK_BYTES, position: index * CHUNK_BYTES } })
-
-        // A short read anywhere but the end would put '=' padding mid-stream and
-        // corrupt the joined base64, so it is an error rather than something to send.
-        if (bytesRead !== expected) {
-          throw fileError('read ' + bytesRead + ' of ' + expected + ' bytes at chunk ' + index)
-        }
-        return encode(buffer.slice(0, bytesRead))
-      },
-      // The documented form is closeSync({ fd }). Passing the bare number does not
-      // close the descriptor, and the device only has a handful of them: after a
-      // few recordings openSync starts failing.
-      close: () => closeSync({ fd }),
-    }
-  }
-
-  const whole = readFileSync({ path })
-  if (!whole || whole.byteLength !== size) {
-    throw fileError('cannot open file (' + fd + ')')
-  }
-  return {
-    read: (index) => encode(whole.slice(index * CHUNK_BYTES, Math.min(size, (index + 1) * CHUNK_BYTES))),
-    close: () => {},
-  }
-}
-
-// One request to the phone, retried a couple of times on transport errors (timeout, BLE blip). When the retries
-// run out the error says the phone did not answer (`noPhone`): the phone is where the break is, not the server.
-function requestPhone(messageBuilder, message, timeoutMs, retriesLeft) {
-  sweepAlive()
-  return messageBuilder.request(message, { timeout: timeoutMs }).catch((err) => {
-    if (retriesLeft <= 0) {
-      const failure = err instanceof Error ? err : new Error(String(err))
-      failure.noPhone = true
-      throw failure
-    }
-    return delay(CHUNK_RETRY_DELAY_MS).then(() => requestPhone(messageBuilder, message, timeoutMs, retriesLeft - 1))
-  })
-}
-
-function requestChunk(messageBuilder, message, isLast) {
-  return requestPhone(messageBuilder, message, isLast ? LAST_CHUNK_TIMEOUT_MS : CHUNK_TIMEOUT_MS, CHUNK_RETRIES)
-}
-
-// Is anybody there on the phone? Any reply is a yes (even an error: an older Side Service does not know `ping`);
-// only silence is a no.
-function checkPhone(messageBuilder) {
-  return requestPhone(messageBuilder, { type: 'ping' }, PING_TIMEOUT_MS, PING_RETRIES)
-}
-
-// Sends one recording chunk by chunk. Resolves with the phone's final reply, or
-// { skip: true } for an empty file (nothing to send). Rejects on failure; the error
-// has .restart = true if the phone lost its partial copy of the upload,
-// .local = true if the problem is with this file itself, .unauthorized = true if
-// the server refused the device token, .rateLimited = true if it asked the watch to slow down,
-// .noPhone = true if the phone did not answer, and .noServer = true if the phone answered that it
-// cannot reach the server.
-function sendRecording(item, onChunk) {
-  const { messageBuilder } = getApp()._options.globalData
-  const path = item.filePath.replace('data://', '')
-
-  const deviceToken = getDeviceToken()
-  if (!deviceToken) {
-    const err = new Error('watch is not paired')
-    err.unpaired = true
-    return Promise.reject(err)
-  }
-  const serverUrl = getServerUrl() // null for the PigeonDrop server; a token without an address cannot exist for an own server
-
-  let reader
-  let size
-  let total
-  try {
-    const info = statSync({ path })
-    // Not the same as an empty file: a failed stat must never get a recording deleted.
-    if (!info) throw fileError('cannot read file size')
-    if (!info.size) return Promise.resolve({ skip: true })
-
-    size = info.size
-    total = Math.ceil(size / CHUNK_BYTES)
-    reader = openReader(path, size)
-  } catch (err) {
-    return Promise.reject(err)
-  }
-
-  const uploadId = String(Date.now()) // identifies this attempt, so a stale partial upload is never mixed in
-
-  const sendFrom = (index) => {
-    let message
-    try {
-      message = { type: 'uploadChunk', fileName: item.fileName, uploadId, index, total, data: reader.read(index), deviceToken }
-      // The phone sends to the PigeonDrop server unless told otherwise; a watch set up for the person's own server tells it.
-      if (serverUrl !== null) message.serverUrl = serverUrl
-    } catch (err) {
-      return Promise.reject(err)
-    }
-    onChunk(index, total)
-
-    return requestChunk(messageBuilder, message, index === total - 1).then((reply) => {
-      if (!reply || reply.ok !== true) {
-        const err = new Error((reply && reply.error) || 'phone rejected the chunk')
-        err.restart = !!(reply && reply.restart)
-        // The phone could not wrap this particular recording: a problem of the file, not of the link.
-        err.local = !!(reply && reply.fileError)
-        // The server refused the device token: this watch is no longer paired.
-        err.unauthorized = !!(reply && reply.unauthorized)
-        // The server says this watch uploads too often: nothing is wrong with the file or the token.
-        err.rateLimited = !!(reply && reply.rateLimited)
-        // The phone is there but cannot reach the server (no internet, no answer in time, the server is down).
-        err.noServer = !!(reply && reply.noServer)
-        throw err
-      }
-      if (index < total - 1) return sendFrom(index + 1)
-      if (reply.done !== true) throw new Error('server did not confirm')
-      return reply
-    })
-  }
-
-  return sendFrom(0).then(
-    (reply) => {
-      reader.close()
-      return reply
-    },
-    (err) => {
-      reader.close()
-      throw err
-    },
-  )
-}
-
-// A phone that lost its partial copy (Side Service restarted) answers 'restart':
-// start that recording over once, from chunk 0, under a new upload id.
-function sendWithRestart(item, onChunk, restartsLeft) {
-  return sendRecording(item, onChunk).catch((err) => {
-    if (err && err.restart && restartsLeft > 0) return sendWithRestart(item, onChunk, restartsLeft - 1)
-    throw err
-  })
-}
-
 // Remembers how full the server says the account's storage is (the answer to an upload carries it) and decides
 // whether it is worth interrupting the person: when it just became nearly full (once, not at every upload
 // while it stays so), and whenever the server had to delete old recordings to take this one (every time, since
@@ -490,9 +309,14 @@ export function retryPendingUploads() {
 
     const next = () => delay(RETRY_PACING_MS).then(() => sendFrom(i + 1))
 
-    return sendWithRestart(
-      item,
-      (chunk, total) => emit({ state: 'sending', index: i + 1, count: pending.length, chunk: chunk + 1, total }),
+    return sendFileWithRestart(
+      {
+        messageBuilder: getApp()._options.globalData.messageBuilder,
+        fileName: item.fileName,
+        path: item.filePath.replace('data://', ''),
+        onChunk: (chunk, total) => emit({ state: 'sending', index: i + 1, count: pending.length, chunk: chunk + 1, total }),
+        onActivity: sweepAlive,
+      },
       1,
     ).then(
       (reply) => {
@@ -518,7 +342,7 @@ export function retryPendingUploads() {
   // The phone is asked before anything is read or sent; a phone that does not answer ends the sweep here.
   let phoneCheck
   try {
-    phoneCheck = checkPhone(getApp()._options.globalData.messageBuilder)
+    phoneCheck = pingPhone(getApp()._options.globalData.messageBuilder, sweepAlive)
   } catch (err) {
     phoneCheck = Promise.reject(err)
   }
@@ -559,7 +383,7 @@ export function retryPendingUploads() {
         return
       }
       // Which link broke, for the screen (utils/linkProblem.js): `message` stays the technical reason.
-      const kind = err && err.noPhone ? 'phone' : err && err.noServer ? 'server' : undefined
+      const kind = linkKind(err)
       emit({ state: 'error', kind: kind, message: shortReason(err), pending: pendingRecordings().length, alert: sweepAlert })
     })
 }

@@ -68,7 +68,7 @@ jobs:
           this='\.github/workflows/ci\.yml'
           # The pairing page's script (backend/) is tested against files the watch app shares with it: the test vector of
           # the relay envelope and the table of addresses (PigeonDrop/test/fixtures), so a change to those is a change to both.
-          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "watch:PigeonDrop/" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
+          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "watch:(PigeonDrop/|zepp-link/)" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
             if grep -Eq "^(${area#*:}|${this}$)" <<< "$files"; then value=true; else value=false; fi
             echo "${area%%:*}=$value" | tee -a "$GITHUB_OUTPUT"
           done

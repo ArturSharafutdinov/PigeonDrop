@@ -23,7 +23,7 @@
 // It never logs and never returns a reason that depends on what was inside.
 
 import { createCrypto, alg } from '@zos/crypto'
-import { normalizeServerUrl, isUsableToken } from './serverUrl'
+import { normalizeServerUrl, isUsableToken } from '../../zepp-link/device/serverUrl'
 
 const VERSION = 1
 const SECRET_BYTES = 16

@@ -18,7 +18,7 @@ const LINK = generate('utils/linkProblem.js', { '../i18n': I18N })   // the real
 const SCREEN = generate('utils/screen.js', { '@zos/display': S })   // the real hold logic on top of the stubbed display
 const PAGE = generate('page/index.js', {
   '@zos/ui': S, '@zos/utils': S, '@zos/interaction': S, '@zos/media': S, '@zos/router': S,
-  '../utils/screen': SCREEN, '../utils/player': S, '../utils/recordings': S, '../utils/uploadQueue': S, '../utils/device': S,
+  '../utils/screen': SCREEN, '../utils/player': S, '../utils/recordings': S, '../utils/uploadQueue': S, '../../zepp-link/device/device': S,
   '../utils/linkProblem': LINK, '../i18n': I18N, '../config': S,
 })
 await import(fileUrl(PAGE))

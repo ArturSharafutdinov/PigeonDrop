@@ -8,7 +8,7 @@
 // no code: the phone could not reach the server, which the watch tells apart from a phone that does not answer at all.
 // Endpoint details are in docs/api.md.
 
-import { withTimeout } from './timeout'
+import { withTimeout } from '../../zepp-link/side/timeout'
 
 // Shorter than the watch's own wait for these requests (REQUEST_TIMEOUT in page/pair.js), so that "cannot reach
 // the server" comes back as an answer and is not mistaken for a phone that is not there.

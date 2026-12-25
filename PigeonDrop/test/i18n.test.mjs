@@ -53,7 +53,7 @@ console.log('3. the main page in English')
   const screen = generate('utils/screen.js', { '@zos/display': S })
   await import(fileUrl(generate('page/index.js', {
     '@zos/ui': S, '@zos/utils': S, '@zos/interaction': S, '@zos/media': S, '@zos/router': S, '../utils/screen': screen, '../utils/player': S,
-    '../utils/recordings': S, '../utils/uploadQueue': S, '../utils/device': S, '../utils/linkProblem': link, '../i18n': I18N, '../config': S,
+    '../utils/recordings': S, '../utils/uploadQueue': S, '../../zepp-link/device/device': S, '../utils/linkProblem': link, '../i18n': I18N, '../config': S,
   })))
   setLanguage(ENGLISH)
   const page = Object.assign(Object.create(opts), { state: structuredClone({ ...opts.state }) })
@@ -90,7 +90,7 @@ console.log('4. settings and pairing in English')
   const S = stubPath('settings-page.mjs')
   let opts
   globalThis.Page = (o) => { opts = o }
-  await import(fileUrl(generate('page/settings.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../utils/device': S, '../utils/recordings': S, '../utils/uploadQueue': S, '../i18n': I18N })))
+  await import(fileUrl(generate('page/settings.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../../zepp-link/device/device': S, '../utils/recordings': S, '../utils/uploadQueue': S, '../i18n': I18N })))
   setLanguage(ENGLISH)
   const page = Object.assign(Object.create(opts), { state: structuredClone({ ...opts.state }) })
   settingsPageStubs.widgets.length = 0
@@ -108,7 +108,7 @@ console.log('4. settings and pairing in English')
   let opts
   globalThis.Page = (o) => { opts = o }
   const link = generate('utils/linkProblem.js', { '../i18n': I18N })
-  await import(fileUrl(generate('page/pair.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '@zos/device': S, '../utils/device': S, '../utils/storageState': S, '../utils/uploadQueue': S, '../utils/screen': S, '../utils/linkProblem': link, '../utils/relayCrypto': generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), './serverUrl': generate('utils/serverUrl.js', {}) }), '../i18n': I18N })))
+  await import(fileUrl(generate('page/pair.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '@zos/device': S, '../../zepp-link/device/device': S, '../utils/storageState': S, '../utils/uploadQueue': S, '../utils/screen': S, '../utils/linkProblem': link, '../utils/relayCrypto': generate('utils/relayCrypto.js', { '@zos/crypto': stubPath('zos-crypto.mjs'), '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}) }), '../i18n': I18N })))
   setLanguage(ENGLISH)
   globalThis.getApp = () => ({ _options: { globalData: { messageBuilder: { request: () => new Promise(() => {}) } } } })   // a phone that never answers
   const page = Object.assign(Object.create(opts), { state: structuredClone({ ...opts.state }) })
@@ -144,13 +144,13 @@ console.log('5b. the connection and confirmation screens, in English and in Russ
 {
   const S = stubPath('connection-pages.mjs')
   const stubs = await import(fileUrl(S))
-  const serverUrl = generate('utils/serverUrl.js', {})
+  const serverUrl = generate('../zepp-link/device/serverUrl.js', {})
   let opts
   globalThis.Page = (o) => { opts = o }
   globalThis.setTimeout = () => 1; globalThis.clearTimeout = () => {}
-  await import(fileUrl(generate('page/connection.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../utils/device': S, '../utils/serverUrl': serverUrl, '../i18n': I18N })))
+  await import(fileUrl(generate('page/connection.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../../zepp-link/device/device': S, '../../zepp-link/device/serverUrl': serverUrl, '../i18n': I18N })))
   const connection = opts
-  await import(fileUrl(generate('page/server.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../utils/device': S, '../utils/serverUrl': serverUrl, '../utils/storageState': S, '../utils/uploadQueue': S, '../i18n': I18N })))
+  await import(fileUrl(generate('page/server.js', { '@zos/ui': S, '@zos/utils': S, '@zos/router': S, '../../zepp-link/device/device': S, '../../zepp-link/device/serverUrl': serverUrl, '../utils/storageState': S, '../utils/uploadQueue': S, '../i18n': I18N })))
   const server = opts
   const make = (o) => Object.assign(Object.create(o), { state: structuredClone({ ...o.state }) })
   const texts = (page, params) => { stubs.widgets.length = 0; if (params) page.onInit(JSON.stringify(params)); page.build(); return stubs.widgets.map((w) => w.type === 'BUTTON' ? w.opts.text : w.text) }
