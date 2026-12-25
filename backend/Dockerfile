@@ -3,7 +3,7 @@
 
 # Tags say what the images are; the digests are what is pulled (Dependabot moves both). The Go version matches
 # `toolchain` in go.mod, so the build never has to download another one.
-FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /src
 # Dependencies first, so this layer is reused until go.mod or go.sum change.
 COPY go.mod go.sum ./
