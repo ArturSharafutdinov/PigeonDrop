@@ -40,7 +40,8 @@ paths:
       description: |
         `GET /v1/auth/options` says how this server registers people. With `registration: invite` an invitation code
         from the server's operator (`pigeondrop invite create`) is needed; it is spent only if the account is created,
-        a rejected request leaves it usable. With `registration: open` it is not, and is ignored.
+        a rejected request leaves it usable. With `registration: open` it is not, and is ignored. An open server that has
+        reached its limit of accounts says `invite` until there is room again.
 
         With `emailCodes: true` the address is confirmed first. A request without `emailCode` creates nothing: a code is
         sent to the address and the answer is 202. The same request with the code in `emailCode` then creates the

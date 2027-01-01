@@ -98,6 +98,8 @@ type Server struct {
 	Mail Mailer
 	// OpenRegistration lets people register without an invitation. Only together with Mail.
 	OpenRegistration bool
+	// MaxAccounts ends open registration at that many accounts (0: never); then the server asks for an invitation again.
+	MaxAccounts int
 
 	// userCodes draws the short code of a pairing; nil means auth.NewUserCode. Tests replace it to force collisions.
 	userCodes func() (display, canonical string, err error)

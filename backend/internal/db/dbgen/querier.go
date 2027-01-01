@@ -12,6 +12,9 @@ import (
 )
 
 type Querier interface {
+	// Counts what the model has worked on towards the account's day. The row is there since the recording was taken; if it is
+	// not, the account was deleted meanwhile.
+	AddRecognizedAudio(ctx context.Context, arg AddRecognizedAudioParams) error
 	// Approval also gives the watch a few more minutes to collect its token: a code approved in its last
 	// seconds must not expire before the next poll.
 	ApprovePairing(ctx context.Context, arg ApprovePairingParams) (uuid.UUID, error)
@@ -29,10 +32,11 @@ type Querier interface {
 	// Takes a deletion whose time has come (or whose worker died: its lease ran out). From here "Undo" is too late.
 	// No row when nothing is due.
 	ClaimTelegramSeenDeletion(ctx context.Context, arg ClaimTelegramSeenDeletionParams) (ClaimTelegramSeenDeletionRow, error)
-	// Takes the oldest recording that is ready: waiting and past its pause, or running with a lease that has run out
-	// (its worker died). SKIP LOCKED lets several workers take different ones without waiting for each other.
-	// The attempt is counted here; the caller gives it back when the model was never reached.
-	// No row when nothing is ready.
+	// Takes a recording that is ready: waiting and past its pause, or running with a lease that has run out (its worker
+	// died). Accounts take turns: the one that was served longest ago goes first, with its oldest recording. An account that
+	// has used up daily_ms today (UTC; 0: no limit) waits until tomorrow. SKIP LOCKED lets several workers take different
+	// recordings without waiting for each other. The attempt is counted here; the caller gives it back when the model was
+	// never reached. No row when nothing is ready.
 	ClaimTranscription(ctx context.Context, arg ClaimTranscriptionParams) (ClaimTranscriptionRow, error)
 	CompleteTelegramDelivery(ctx context.Context, arg CompleteTelegramDeliveryParams) (int64, error)
 	// Stores the text. Only the worker that took this attempt can: if the lease ran out and another worker took the
@@ -47,12 +51,15 @@ type Querier interface {
 	CountFailedTelegramDeliveriesSince(ctx context.Context, since time.Time) (int64, error)
 	// Recordings given up on since a moment.
 	CountFailedTranscriptionsSince(ctx context.Context, since time.Time) (int64, error)
+	// Accounts whose recordings wait until tomorrow, and how many recordings that is.
+	CountPostponedTranscriptions(ctx context.Context, arg CountPostponedTranscriptionsParams) (CountPostponedTranscriptionsRow, error)
 	// The operator's counts by state, for `pigeondrop telegram status`.
 	CountTelegramDeliveries(ctx context.Context) ([]CountTelegramDeliveriesRow, error)
 	// How many accounts are linked, and how many of those links are blocked.
 	CountTelegramLinks(ctx context.Context) (CountTelegramLinksRow, error)
 	// The operator's counts by state, for `pigeondrop stt status`.
 	CountTranscriptions(ctx context.Context) ([]CountTranscriptionsRow, error)
+	CountUsers(ctx context.Context) (int64, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CreateInvitationRow, error)
 	// Device pairing and paired devices. Times come from the caller (never now()).

@@ -304,6 +304,13 @@ func sttStatus(ctx context.Context, q dbgen.Querier, cfg config.Config, now time
 	} else {
 		fmt.Fprintf(stdout, "oldest waiting since %s (%s ago)\n", oldest.UTC().Format("2006-01-02 15:04:05 UTC"), now.Sub(oldest).Round(time.Second))
 	}
+	postponed, err := q.CountPostponedTranscriptions(ctx, dbgen.CountPostponedTranscriptionsParams{DailyMs: cfg.SpeechDailyAudio.Milliseconds(), Now: now})
+	if err != nil {
+		return err
+	}
+	if postponed.Recordings > 0 {
+		fmt.Fprintf(stdout, "waiting until tomorrow (UTC), over STT_DAILY_MINUTES: %d recording(s) of %d account(s)\n", postponed.Recordings, postponed.Accounts)
+	}
 	fmt.Fprintf(stdout, "given up on in the last 24 hours: %d\n", failedDay)
 	latest, err := q.LatestFailedTranscription(ctx)
 	switch {

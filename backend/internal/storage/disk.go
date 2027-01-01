@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -97,7 +98,26 @@ func (d *Disk) write(name string, data []byte, place func(tmp, final string) err
 		return fmt.Errorf("close file: %w", err)
 	}
 
-	return place(tmp.Name(), final)
+	if err := place(tmp.Name(), final); err != nil {
+		return err
+	}
+	return d.syncDir()
+}
+
+// syncDir makes a new name survive a power cut: syncing the file keeps its contents, not its place in the directory.
+func (d *Disk) syncDir() error {
+	if runtime.GOOS == "windows" { // directories cannot be synced there
+		return nil
+	}
+	dir, err := os.Open(d.dir)
+	if err != nil {
+		return fmt.Errorf("sync storage directory: %w", err)
+	}
+	defer dir.Close()
+	if err := dir.Sync(); err != nil {
+		return fmt.Errorf("sync storage directory: %w", err)
+	}
+	return nil
 }
 
 func (d *Disk) Open(name string) (io.ReadSeekCloser, error) {

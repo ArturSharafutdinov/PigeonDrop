@@ -111,6 +111,7 @@ func (s *Server) UploadMessage(ctx context.Context, request api.UploadMessageReq
 		return nil, fmt.Errorf("encrypt recording: %w", err)
 	}
 	if err := s.Messages.Put(opusFile(id), sealed); err != nil {
+		s.discardMessage(id) // it may be in place although the disk failed afterwards
 		return nil, fmt.Errorf("save recording: %w", err)
 	}
 
@@ -519,11 +520,16 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 		text := row.TranscriptText
 		if text != nil {
 			opened, err := s.Sealer.OpenText(r.Context(), p.User.Id, row.ID, *text, row.TranscriptEncrypted)
-			if err != nil {
+			switch {
+			case errors.Is(err, seal.ErrDamaged):
+				s.Logger.Error("a transcript cannot be opened, left out of the archive", "message_id", row.ID, "error", err)
+				text = nil
+			case err != nil:
 				s.Logger.Error("open a transcript", "message_id", row.ID, "error", err)
 				return // cut short, see below
+			default:
+				text = &opened
 			}
-			text = &opened
 		}
 		if err := s.addToArchive(r.Context(), zw, p.User.Id, row.ID, row.ReceivedAt, text, taken); err != nil {
 			// The answer is already on its way, so all that is left is to cut the archive short: a zip without its
@@ -538,12 +544,16 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 }
 
 // addToArchive copies one stored recording into the zip, and its text if there is one (an empty text, the sign of
-// a recording without speech, is not worth a file). A file that is gone (deleted since the list was read) is
-// skipped, text and all; any other failure ends the archive.
+// a recording without speech, is not worth a file). A file that is gone (deleted since the list was read) or
+// damaged is skipped, text and all, so that it does not take the others with it; any other failure ends the archive.
 func (s *Server) addToArchive(ctx context.Context, zw *zip.Writer, owner, id uuid.UUID, receivedAt time.Time, text *string, taken map[string]int) error {
 	data, err := s.readRecording(ctx, owner, id)
 	if errors.Is(err, storage.ErrNotFound) {
 		s.Logger.Warn("a message's file is missing, left out of the archive", "message_id", id)
+		return nil
+	}
+	if errors.Is(err, seal.ErrDamaged) {
+		s.Logger.Error("a recording cannot be opened, left out of the archive", "message_id", id, "error", err)
 		return nil
 	}
 	if err != nil {

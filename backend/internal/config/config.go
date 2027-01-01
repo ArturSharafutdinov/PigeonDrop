@@ -58,6 +58,8 @@ type Config struct {
 	SpeechMaxAttempts int
 	// SpeechMaxAudio is the longest recording sent to the service. The model's memory was measured to 60 seconds.
 	SpeechMaxAudio time.Duration
+	// SpeechDailyAudio is how much of one account's audio is recognized in a day; the rest waits. 0: no limit.
+	SpeechDailyAudio time.Duration
 
 	// TelegramToken is the bot's token from @BotFather. Empty turns the Telegram bot off: no page section, no
 	// links to chats, no sending. It is a secret: it is never printed, not even in a message about its being wrong.
@@ -81,6 +83,8 @@ type Config struct {
 	MailFrom string
 	// OpenRegistration lets people register without an invitation. It needs email, which confirms their address.
 	OpenRegistration bool
+	// MaxAccounts ends open registration at that many accounts; more need an invitation. 0: no limit.
+	MaxAccounts int
 
 	// EncryptionKey is the master key that recordings and transcripts are encrypted under (see internal/seal); nil turns
 	// encryption off. Losing it loses every recording.
@@ -119,6 +123,8 @@ func Load(getenv func(string) string) (Config, error) {
 		SpeechTimeout:     90 * time.Second,
 		SpeechMaxAttempts: 5,
 		SpeechMaxAudio:    65 * time.Second,
+		SpeechDailyAudio:  time.Hour,
+		MaxAccounts:       100,
 
 		TelegramWait:    3 * time.Minute,
 		TelegramTimeout: 30 * time.Second,
@@ -230,6 +236,23 @@ func Load(getenv func(string) string) (Config, error) {
 			bad("STT_MAX_AUDIO_SECONDS must be a number of seconds from 1 to 600, got %q", v)
 		} else {
 			c.SpeechMaxAudio = time.Duration(n * float64(time.Second))
+		}
+	}
+
+	if v := strings.TrimSpace(getenv("STT_DAILY_MINUTES")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 24*60 {
+			bad("STT_DAILY_MINUTES must be a number of minutes from 0 (no limit) to 1440, got %q", v)
+		} else {
+			c.SpeechDailyAudio = time.Duration(n) * time.Minute
+		}
+	}
+	if v := strings.TrimSpace(getenv("MAX_ACCOUNTS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			bad("MAX_ACCOUNTS must be a number, 0 for no limit, got %q", v)
+		} else {
+			c.MaxAccounts = n
 		}
 	}
 

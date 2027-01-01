@@ -43,6 +43,7 @@ func TestDeletingAnAccountLeavesNothingOfItAndNothingOfOthersIsTouched(t *testin
 		second := e.uploaded(t, token, "two.opus", recording)
 		user := e.userID(t, c)
 		e.exec(t, `INSERT INTO transcriptions (message_id, state, run_after, enqueued_at) VALUES ($1, 'pending', now(), now())`, second["id"])
+		e.exec(t, `INSERT INTO recognition_accounts (user_id, last_at, day) VALUES ($1, now(), now())`, user)
 		e.exec(t, `INSERT INTO telegram_links (user_id, chat_id, linked_at) VALUES ($1, $2, now())`, user, 100+i)
 		e.exec(t, `INSERT INTO telegram_link_codes (code_hash, user_id, created_at, expires_at) VALUES ($1, $2, now(), now() + interval '1 hour')`, []byte(email), user)
 		e.exec(t, `INSERT INTO telegram_deliveries (message_id, state, run_after, wait_until, enqueued_at) VALUES ($1, 'pending', now(), now(), now())`, second["id"])
