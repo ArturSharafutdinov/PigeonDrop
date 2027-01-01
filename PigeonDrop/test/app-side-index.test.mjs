@@ -50,6 +50,18 @@ console.log('3. pairing is with the PigeonDrop server whatever the message says'
   r = await ask({ type: 'pairPoll', deviceCode: 'x', serverUrl: 'https://own.example' })
   ok(r.calls.join() === 'pairPoll@' + DEFAULT, 'pairPoll') }
 
+console.log('3b. a build made for an http:// address')
+{ const good = handlers.request
+  await import(fileUrl(generate('app-side/index.js', {
+    '../../zepp-link/shared/message-side': S, '../../zepp-link/side/router': generate('../zepp-link/side/router.js', {}), '../config': stubPath('http-config.mjs'), './uploads': S, './pairing': S, './serverCheck': S, './serverConfig': S,
+    '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}),
+  })) + '?http')
+  service.onInit()
+  for (const type of ['uploadChunk', 'checkServer', 'pairStart', 'pairPoll']) {
+    const r = await ask({ type, deviceCode: 'x' })
+    ok(r.calls.length === 0 && r.reply.ok === false && r.reply.error === 'bad server address', type + ' -> an error, and nothing is sent') }
+  handlers.request = good }
+
 console.log('4. the address and token entered on the phone')
 { const r = await ask({ type: 'getServerConfig' })
   ok(r.calls.join() === 'getServerConfig@undefined' && r.reply.ok === true && r.reply.configured === false, 'getServerConfig is answered by the Settings App reader') }

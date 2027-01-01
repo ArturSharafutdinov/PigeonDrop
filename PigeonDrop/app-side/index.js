@@ -14,6 +14,12 @@ import { resolveServer } from '../../zepp-link/device/serverUrl'
 
 const messageBuilder = new MessageBuilder()
 
+// Pairing ignores the watch's `serverUrl`. SERVER_URL is checked here too: over http:// the device token would be readable on the way.
+function withDefaultServer(call) {
+  const target = resolveServer(null, SERVER_URL)
+  return target.ok ? call(target.url) : Promise.resolve({ ok: false, error: target.error })
+}
+
 AppSideService({
   onInit() {
     // Everything the watch asks of the phone is a request(), distinguished by `type` (zepp-link/side/router.js
@@ -34,8 +40,8 @@ AppSideService({
         const target = resolveServer(payload, SERVER_URL)
         return target.ok ? handleUploadChunk(payload, target.url) : Promise.resolve({ ok: false, error: target.error })
       },
-      pairStart: (payload) => startPairing(payload, SERVER_URL),
-      pairPoll: (payload) => pollPairing(payload, SERVER_URL),
+      pairStart: (payload) => withDefaultServer((url) => startPairing(payload, url)),
+      pairPoll: (payload) => withDefaultServer((url) => pollPairing(payload, url)),
       checkServer(payload) {
         const target = resolveServer(payload, SERVER_URL)
         return target.ok ? checkServer(payload, target.url) : Promise.resolve({ ok: false, stage: 'server', error: target.error })

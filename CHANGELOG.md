@@ -27,6 +27,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 
 ### Security
+- The watch app refuses a `SERVER_URL` that is not `https://`, for pairing as well as for recordings.
 - Browsers are told to open the server over HTTPS only (`Strict-Transport-Security`).
 - The documented retention of the backups is 30 days instead of a year, so that what a person deletes is gone from them too.
 - Hardening found by an audit before the first public release: write deadline of the archive download, supervision of background workers, bounds on password and audio size, token check before reading a request in the speech service, `Cache-Control: no-store` on the API, up-to-date toolchain and dependencies.
