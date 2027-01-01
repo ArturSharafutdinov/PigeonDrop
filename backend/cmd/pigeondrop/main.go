@@ -209,7 +209,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Pinger: pool, DB: queries, Messages: messages, Logger: logger, DefaultServerURL: cfg.DefaultServerURL,
 			Transcription: intake, TranscriptionWake: wake,
 			Telegram: telegramBot, TelegramDelivery: tg.intake, TelegramWake: tg.wake,
-			Sealer: sealer, Mail: mailer, OpenRegistration: cfg.OpenRegistration,
+			Sealer: sealer, Mail: mailer, OpenRegistration: cfg.OpenRegistration, MaxAccounts: cfg.MaxAccounts,
 			// AllowedOrigins feeds only the CSRF cross-origin check; the server sends no CORS headers.
 			Tx: db.InTx(pool), CookieSecure: cfg.CookieSecure, AllowedOrigins: cfg.AllowedOrigins, TrustProxyHeaders: cfg.TrustProxyHeaders,
 			Storage: httpapi.StorageLimits{
@@ -262,6 +262,7 @@ func startSpeechRecognition(ctx context.Context, cfg config.Config, q dbgen.Quer
 	worker := transcribe.NewWorker(q, files, service, logger, transcribe.Settings{
 		MaxAttempts: cfg.SpeechMaxAttempts,
 		MaxAudio:    cfg.SpeechMaxAudio,
+		DailyAudio:  cfg.SpeechDailyAudio,
 		Sealer:      sealer,
 		// A call may take its whole timeout, and the lease must outlast it or another worker could take the
 		// recording while the first is still waiting.

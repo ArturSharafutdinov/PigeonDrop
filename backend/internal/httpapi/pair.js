@@ -559,6 +559,11 @@
 
   submit($('register-form'), function (f) {
     return api('POST', '/v1/auth/register', { inviteCode: f.get('inviteCode'), email: f.get('email'), password: f.get('password'), language: lang, emailCode: f.get('emailCode') })
+      .then(function (res) {
+        // The server was open when the page was loaded and has become full since: show the field it asks for.
+        if (res.data && res.data.code === 'invalid_invite' && $('register-invite').hidden) { showRegisterCode(null); loadOptions() }
+        return res
+      })
   }, function (res) {
     if (res.status === 202) { showRegisterCode($('register-form').querySelector('[name=email]').value); return }
     $('register-form').reset()
@@ -590,12 +595,15 @@
   })
 
   // What this server offers. Until the answer comes, and if it does not, the page asks for an invitation.
-  fetch('/v1/auth/options', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null }).then(function (options) {
-    if (!options) return
-    $('register-invite').hidden = options.registration === 'open'
-    $('register-form').querySelector('[name=inviteCode]').required = options.registration !== 'open'
-    $('forgot').hidden = !options.emailCodes
-  }, function () {})
+  function loadOptions() {
+    fetch('/v1/auth/options', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null }).then(function (options) {
+      if (!options) return
+      $('register-invite').hidden = options.registration === 'open'
+      $('register-form').querySelector('[name=inviteCode]').required = options.registration !== 'open'
+      $('forgot').hidden = !options.emailCodes
+    }, function () {})
+  }
+  loadOptions()
 
   submit($('lookup-form'), function (f) {
     return lookup(String(f.get('code')).trim()).then(function () { return { status: 200 } })

@@ -11,7 +11,8 @@ Status: **accepted** in the main points, 2027-01-01, and being built; what is do
 | Deleting an account; backups for 30 days | built; the retention is changed by the operator in Backrest |
 | Email: confirmation, password reset; `REGISTRATION=open` | built and switched off: the operator sets up a mail service ([deployment.md](../deployment.md), step 11), and registration opens last. Instead of unconfirmed accounts that expire after 24 hours, an account is not created until its address is confirmed |
 | Encryption of recordings and transcripts | built and off until the operator sets `ENCRYPTION_KEY` ([deployment.md](../deployment.md), step 12). Not behind `storage.Store` as proposed: a file's name does not tell whose it is, so the code that reads or writes a recording passes the account |
-| Fair queue and the limits | next, before registration opens |
+| Fair queue and the limits | built: accounts take turns in the recognition queue, 60 minutes of recognition per account and day (`STT_DAILY_MINUTES`), 100 accounts (`MAX_ACCOUNTS`), 5 registrations per client address and day. There is no separate ceiling on the total storage: accounts × 100 MiB is one |
+| Opening registration | to do: the operator switches on encryption and email, then `REGISTRATION=open` |
 
 The rest is the proposal as it was written. Every number that is not marked otherwise is an estimate.
 

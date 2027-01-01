@@ -153,9 +153,13 @@ func spendCode(ctx context.Context, q dbgen.Querier, purpose, email string, hash
 }
 
 // GetAuthOptions tells the page how people register here.
-func (s *Server) GetAuthOptions(context.Context, api.GetAuthOptionsRequestObject) (api.GetAuthOptionsResponseObject, error) {
+func (s *Server) GetAuthOptions(ctx context.Context, _ api.GetAuthOptionsRequestObject) (api.GetAuthOptionsResponseObject, error) {
+	open, err := s.registrationOpen(ctx)
+	if err != nil {
+		return nil, err
+	}
 	registration := api.Invite
-	if s.OpenRegistration {
+	if open {
 		registration = api.Open
 	}
 	return api.GetAuthOptions200JSONResponse{Registration: registration, EmailCodes: s.Mail != nil}, nil

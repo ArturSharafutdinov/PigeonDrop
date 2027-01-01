@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AccountKey struct {
@@ -71,6 +72,13 @@ type Message struct {
 	HasWav          bool
 	ReceivedAt      time.Time
 	Encrypted       bool
+}
+
+type RecognitionAccount struct {
+	UserID  uuid.UUID
+	LastAt  time.Time
+	Day     pgtype.Date
+	AudioMs int64
 }
 
 type Session struct {

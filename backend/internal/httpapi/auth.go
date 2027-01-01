@@ -353,6 +353,19 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// registrationOpen tells whether people can register without an invitation now: the operator allows it, and there is room.
+// Two that come at the same moment may both take the last place; the limit protects the disk and need not be exact.
+func (s *Server) registrationOpen(ctx context.Context) (bool, error) {
+	if !s.OpenRegistration || s.MaxAccounts == 0 {
+		return s.OpenRegistration, nil
+	}
+	n, err := s.DB.CountUsers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("count accounts: %w", err)
+	}
+	return n < int64(s.MaxAccounts), nil
+}
+
 // Register creates the account and starts its session, spending the invitation and the code from the email in the same
 // transaction: either everything happens or nothing does, and two people racing for one code cannot both get an account.
 // On a server that sends email, a request without that code only asks for one.
@@ -385,8 +398,12 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 		s.Limits.RegisterIP.Fail(client)
 		return api.Register403JSONResponse(coded(api.ErrorCodeInvalidInvite, "invitation code is not valid")), nil
 	}
+	open, err := s.registrationOpen(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var codeHash []byte // of the invitation; nil when none is needed
-	if s.OpenRegistration {
+	if open {
 		if wait, blocked := s.Limits.AccountIP.Blocked(client); blocked {
 			return api.Register429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
 		}
@@ -471,7 +488,7 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 	case err != nil:
 		return nil, err
 	}
-	if s.OpenRegistration {
+	if open {
 		s.Limits.AccountIP.Fail(client)
 	}
 

@@ -14,22 +14,51 @@ INSERT INTO transcriptions (message_id, state, run_after, enqueued_at, finished_
 VALUES (sqlc.arg(message_id), 'skipped', sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz, sqlc.arg(error_code)::text)
 ON CONFLICT (message_id) DO NOTHING;
 
--- Takes the oldest recording that is ready: waiting and past its pause, or running with a lease that has run out
--- (its worker died). SKIP LOCKED lets several workers take different ones without waiting for each other.
--- The attempt is counted here; the caller gives it back when the model was never reached.
--- No row when nothing is ready.
+-- Takes a recording that is ready: waiting and past its pause, or running with a lease that has run out (its worker
+-- died). Accounts take turns: the one that was served longest ago goes first, with its oldest recording. An account that
+-- has used up daily_ms today (UTC; 0: no limit) waits until tomorrow. SKIP LOCKED lets several workers take different
+-- recordings without waiting for each other. The attempt is counted here; the caller gives it back when the model was
+-- never reached. No row when nothing is ready.
 -- name: ClaimTranscription :one
+WITH next AS (
+    SELECT t.message_id, m.user_id
+    FROM transcriptions t
+    JOIN messages m ON m.id = t.message_id
+    LEFT JOIN recognition_accounts a ON a.user_id = m.user_id
+    WHERE (t.state = 'pending' AND t.run_after <= sqlc.arg(now)::timestamptz
+           AND (sqlc.arg(daily_ms)::bigint = 0 OR a.user_id IS NULL OR a.audio_ms < sqlc.arg(daily_ms)::bigint
+                OR a.day <> (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')::date))
+       OR (t.state = 'running' AND t.locked_until < sqlc.arg(now)::timestamptz)
+    ORDER BY a.last_at NULLS FIRST, t.enqueued_at, t.message_id
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+), turn AS (
+    INSERT INTO recognition_accounts (user_id, last_at, day)
+    SELECT user_id, sqlc.arg(now)::timestamptz, (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')::date FROM next
+    ON CONFLICT (user_id) DO UPDATE SET last_at = EXCLUDED.last_at
+)
 UPDATE transcriptions
 SET state = 'running', attempts = attempts + 1, started_at = sqlc.arg(now)::timestamptz, locked_until = sqlc.arg(lease_until)::timestamptz
-WHERE message_id = (
-    SELECT t.message_id FROM transcriptions t
-    WHERE (t.state = 'pending' AND t.run_after <= sqlc.arg(now)::timestamptz)
-       OR (t.state = 'running' AND t.locked_until < sqlc.arg(now)::timestamptz)
-    ORDER BY t.enqueued_at, t.message_id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING message_id, attempts;
+FROM next
+WHERE transcriptions.message_id = next.message_id
+RETURNING transcriptions.message_id, transcriptions.attempts;
+
+-- Counts what the model has worked on towards the account's day. The row is there since the recording was taken; if it is
+-- not, the account was deleted meanwhile.
+-- name: AddRecognizedAudio :exec
+UPDATE recognition_accounts
+SET audio_ms = CASE WHEN day = (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')::date THEN audio_ms ELSE 0 END + sqlc.arg(audio_ms)::bigint,
+    day = (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')::date
+WHERE user_id = sqlc.arg(user_id);
+
+-- Accounts whose recordings wait until tomorrow, and how many recordings that is.
+-- name: CountPostponedTranscriptions :one
+SELECT count(*)::bigint AS recordings, count(DISTINCT m.user_id)::bigint AS accounts
+FROM transcriptions t
+JOIN messages m ON m.id = t.message_id
+JOIN recognition_accounts a ON a.user_id = m.user_id
+WHERE t.state = 'pending' AND sqlc.arg(daily_ms)::bigint > 0 AND a.audio_ms >= sqlc.arg(daily_ms)::bigint
+  AND a.day = (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')::date;
 
 -- What the worker needs to know about a recording it took. No row: the recording was deleted meanwhile.
 -- name: GetTranscriptionSubject :one

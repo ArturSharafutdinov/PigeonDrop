@@ -276,6 +276,18 @@ func TestSttStatusShowsTheQueueAndTheLatestFailure(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
+	if strings.Contains(got, "until tomorrow") {
+		t.Errorf("nobody is over a limit:\n%s", got)
+	}
+
+	c.exec(`INSERT INTO recognition_accounts (user_id, last_at, day, audio_ms) SELECT DISTINCT user_id, $1::timestamptz, ($1::timestamptz AT TIME ZONE 'UTC')::date, 3600000 FROM messages`, sttNow)
+	out.Reset()
+	if err := sttStatus(context.Background(), c.q, config.Config{SpeechDailyAudio: time.Hour}, sttNow, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, "waiting until tomorrow (UTC), over STT_DAILY_MINUTES: 2 recording(s) of 2 account(s)") {
+		t.Errorf("an account over its limit is not shown:\n%s", got)
+	}
 }
 
 // --- stt check: the way to find out, from inside the server's container, that the service can be used

@@ -6,6 +6,9 @@ INSERT INTO users (email, password_hash, language, created_at)
 VALUES ($1, $2, $3, $4)
 RETURNING id, email, password_hash, plan, language, created_at;
 
+-- name: CountUsers :one
+SELECT count(*)::bigint AS total FROM users;
+
 -- name: GetUserByEmail :one
 SELECT id, email, password_hash, plan, language, created_at
 FROM users

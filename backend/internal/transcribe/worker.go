@@ -23,6 +23,9 @@ type Settings struct {
 	MaxAttempts int
 	// MaxAudio is the longest recording sent to the model (default 65 s).
 	MaxAudio time.Duration
+	// DailyAudio is how much of one account's audio is recognized in a day (UTC); the rest waits for the next one. 0: no
+	// limit.
+	DailyAudio time.Duration
 	// Poll is how long an idle worker waits before it looks at the queue again (default 2 s); a new recording wakes
 	// it sooner.
 	Poll time.Duration
@@ -129,12 +132,12 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
-// RunOnce takes the oldest recording that is ready and deals with it. It reports whether there was one. An error
+// RunOnce takes the next recording that is ready (see ClaimTranscription) and deals with it. It reports whether there was one. An error
 // means the queue itself could not be used (the database); what happens to a recording, good or bad, is not an
 // error here.
 func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	now := w.now()
-	claimed, err := w.db.ClaimTranscription(ctx, dbgen.ClaimTranscriptionParams{Now: now, LeaseUntil: now.Add(w.settings.Lease)})
+	claimed, err := w.db.ClaimTranscription(ctx, dbgen.ClaimTranscriptionParams{Now: now, LeaseUntil: now.Add(w.settings.Lease), DailyMs: w.settings.DailyAudio.Milliseconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -198,6 +201,12 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 
 	started := time.Now()
 	result, err := w.service.Transcribe(ctx, wav)
+	if err == nil || countsAsWork(err) {
+		ms := audioMs(wav)
+		if err := w.db.AddRecognizedAudio(ctx, dbgen.AddRecognizedAudioParams{UserID: subject.UserID, AudioMs: ms, Now: w.now()}); err != nil {
+			log.Error("count the recording towards the account's day", "error", err) // not worth losing the text for
+		}
+	}
 	if err != nil {
 		return w.afterFailure(ctx, log, id, attempt, err)
 	}
@@ -224,6 +233,15 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 	log.Info("recording recognized", "request_id", result.RequestID, "engine", result.Engine,
 		"audio_ms", result.AudioMs, "stt_ms", result.SttMs, "ms", time.Since(started).Milliseconds(), "chars", len([]rune(text)))
 	return nil
+}
+
+// audioMs is the length of a WAV that audio.ToWAV made: a header of 44 bytes, then 16 kHz, 16 bits, mono.
+func audioMs(wav []byte) int64 { return int64(max(len(wav)-44, 0)) / 32 }
+
+// countsAsWork tells whether the model spent time on a recording although the call failed.
+func countsAsWork(err error) bool {
+	var failure *Error
+	return errors.As(err, &failure) && failure.Kind == Failed
 }
 
 // afterFailure decides what a failed call means for the recording (see Kind).

@@ -377,3 +377,39 @@ func TestAWrongCodeDoesTheSameWorkWithAndWithoutAnAccount(t *testing.T) {
 		t.Errorf("letters: %v", got)
 	}
 }
+
+func TestOpenRegistrationEndsWhenTheServerIsFull(t *testing.T) {
+	box := &mailbox{t: t}
+	e := newEnvWith(t, func(s *Server) { s.Mail, s.OpenRegistration, s.MaxAccounts = box, true, 2 })
+	registration := func() any { return bodyOf(t, e.call(http.MethodGet, "/v1/auth/options", ""))["registration"] }
+	e.join(t, box, "one@example.com", ip(1))
+	if got := registration(); got != "open" {
+		t.Errorf("with room: %v", got)
+	}
+	// This one asked while there was room; the last place goes to somebody faster.
+	late := map[string]any{"email": "late@example.com", "password": goodPassword}
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusAccepted {
+		t.Fatal(rec.Code)
+	}
+	late["emailCode"] = box.code("late@example.com")
+	two := e.join(t, box, "two@example.com", ip(3))
+
+	if got := registration(); got != "invite" {
+		t.Errorf("when full: %v", got)
+	}
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusForbidden || codeOf(t, rec) != "invalid_invite" {
+		t.Errorf("when full, without an invitation: %d", rec.Code)
+	}
+	late["inviteCode"] = e.invite(t, time.Hour) // whom the operator invites comes in all the same
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusCreated {
+		t.Errorf("when full, with an invitation: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range []*http.Cookie{two, sessionCookieOf(e.login("late@example.com", goodPassword))} {
+		if rec := e.deleteAccount(c, goodPassword); rec.Code != http.StatusNoContent {
+			t.Fatal(rec.Code)
+		}
+	}
+	if got := registration(); got != "open" {
+		t.Errorf("when somebody has left: %v", got)
+	}
+}
