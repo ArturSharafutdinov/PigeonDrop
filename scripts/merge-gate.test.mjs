@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { judge, labReportCounts, upPart } from './merge-gate.mjs'
+import { judge, labReportCounts, mayLoseData, upPart } from './merge-gate.mjs'
 
 const green = [{ name: 'Watch app', conclusion: 'SUCCESS' }, { name: 'Go backend', conclusion: 'SKIPPED' }]
 const pr = (over) => ({ number: 1, title: 't', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefOid: 'abc', mergeable: 'MERGEABLE', isCrossRepository: false, statusCheckRollup: green, ...over })
@@ -54,4 +54,36 @@ test('a fork is for a person; blocked wins over asking', () => {
 test('the files that guard the project are pointed out, and so is a deployment', () => {
   const r = judge(facts({ files: ['.github/workflows/ci.yml', 'scripts/merge-gate.mjs', 'backend/main.go'] }))
   assert.deepEqual([r.readCarefully, r.deploys], [['.github/workflows/ci.yml', 'scripts/merge-gate.mjs'], true])
+})
+
+test('every way to write a statement that can lose data is for a person', () => {
+  for (const sql of [
+    'ALTER TABLE messages DROP audio;',
+    'ALTER TABLE messages DROP IF EXISTS audio;',
+    'ALTER TABLE a DROP CONSTRAINT c, DROP b;',
+    'ALTER TABLE a ALTER b TYPE int;',
+    'ALTER TABLE a ALTER COLUMN b SET DATA TYPE int USING 0;',
+    'UPDATE messages m SET audio = NULL;',
+    'UPDATE ONLY messages SET audio = NULL;',
+    'DELETE FROM ONLY messages;',
+    'WITH old AS (SELECT 1) DELETE FROM messages;',
+    'DROP SCHEMA public CASCADE;',
+    "DO $$ BEGIN EXECUTE 'DROP ' || 'TABLE a'; END $$;",
+    '/* harmless */ DROP TABLE a;',
+    "CREATE TABLE a (b text DEFAULT '--'); DROP TABLE c;",
+    "-- it's a comment\nDROP TABLE a; -- isn't it",
+    '-- +goose Down\nSELECT 1;\n-- +goose Up\nDROP TABLE a;',
+  ]) assert.equal(mayLoseData(sql), true, sql)
+})
+
+test('statements that only add are not', () => {
+  for (const sql of [
+    'ALTER TABLE a ADD COLUMN b int NOT NULL DEFAULT 0;',
+    'ALTER TABLE a DROP CONSTRAINT c, ADD CONSTRAINT c CHECK (b > 0);',
+    'ALTER TABLE a ALTER COLUMN b DROP NOT NULL;',
+    'CREATE TABLE a (b int REFERENCES c ON DELETE CASCADE ON UPDATE CASCADE);',
+    'ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES c ON DELETE SET NULL ON UPDATE SET NULL;',
+    'CREATE UNIQUE INDEX i ON a (b); DROP INDEX j;',
+    "COMMENT ON TABLE a IS 'DROP TABLE; it''s text';",
+  ]) assert.equal(mayLoseData(sql), false, sql)
 })

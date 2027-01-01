@@ -18,13 +18,30 @@ const root = path.resolve(import.meta.dirname, '..')
 // What the device lab tests, the lab itself included. Documents and the unit tests cannot change what a watch shows.
 const WATCH = /^(PigeonDrop|zepp-link|device-lab)\/(?!test\/|.*\.md$)/
 const WATCH_PATHS = ['PigeonDrop', 'zepp-link', 'device-lab', ':(exclude)*.md', ':(exclude)*/test/*']
-// Statements of a migration that can lose what is stored. A deployment applies migrations at once.
-const LOSES_DATA = /\b(DROP\s+(TABLE|COLUMN|SCHEMA|DATABASE|TYPE)|TRUNCATE|DELETE\s+FROM|UPDATE\s+\S+\s+SET|ALTER\s+COLUMN\s+\S+\s+(SET\s+DATA\s+)?TYPE)\b/i
-// Files that guard the project. A change here is legitimate most of the time, so the agent has to read it.
-const GUARDS = /^(\.github\/|\.claude\/|scripts\/|CLAUDE\.md$|docs\/development-cycle\.md$|backend\/internal\/(auth|config)|backend\/Dockerfile$)/
+// Statements of a migration that only add. Everything else is for a person: a list of the dangerous ones always misses
+// some way to write them. A deployment applies migrations at once.
+const ONLY_ADDS = /^(CREATE\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE|SEQUENCE|EXTENSION)|COMMENT\s+ON|ALTER\s+TABLE|DROP\s+INDEX)\b/i
+// Inside an ALTER TABLE these lose nothing that is stored; any other DROP and any change of a type may.
+const HARMLESS_DROPS = /\bDROP\s+(CONSTRAINT|NOT\s+NULL|DEFAULT)\b/gi
+const CHANGES_DATA = /\b(DROP|TYPE|USING|TRUNCATE|UPDATE\s+(?!CASCADE|RESTRICT|NO\s+ACTION|SET\s+(NULL|DEFAULT))|DELETE\s+FROM)\b/i
 
-// The part of a migration that a deployment runs: up to the "Down" section, without comments.
-export const upPart = (sql) => sql.split(/^--\s*\+goose\s+Down\b/im)[0].replace(/--.*$/gm, '')
+// Files that guard the project. A change here is legitimate most of the time, so the agent has to read it.
+const GUARDS = /^(\.github\/|\.claude\/|scripts\/|CLAUDE\.md$|docs\/development-cycle\.md$|backend\/internal\/(auth|config)|backend\/migrations\/|backend\/Dockerfile$)/
+
+// The part of a migration that a deployment runs: up to the "Down" section, without comments and the text of strings.
+// A file that goes up again after its "Down" section is taken whole.
+export const upPart = (sql) => {
+  const parts = sql.split(/^--\s*\+goose\s+Down\b/m)
+  const up = parts.length === 2 && !/\+goose\s+Up\b/i.test(parts[1]) ? parts[0] : sql
+  return up.replace(/'(?:[^']|'')*'|--.*$/gm, (found) => (found.startsWith('--') ? '' : "''"))
+}
+
+export const mayLoseData = (sql) =>
+  upPart(sql)
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter(Boolean)
+    .some((s) => !ONLY_ADDS.test(s) || (/^ALTER/i.test(s) && CHANGES_DATA.test(s.replace(HARMLESS_DROPS, ''))) || (/^CREATE\s+TABLE/i.test(s) && /\bDELETE\s+FROM\b|\bUPDATE\s+\S+\s+SET\b/i.test(s)))
 
 // facts: { pr (gh pr view), hasMain, files: [path], migrations: [{ file, sql }], lab: a passing report for this code or null }
 export function judge({ pr, hasMain, files, migrations, lab }) {
@@ -45,7 +62,7 @@ export function judge({ pr, hasMain, files, migrations, lab }) {
   if (needsLab && !lab) blocked.push('there is no complete, passing device lab report for this code')
 
   if (pr.isCrossRepository) ask.push('it comes from a fork: somebody outside the project wrote it')
-  for (const { file, sql } of migrations) if (LOSES_DATA.test(upPart(sql))) ask.push(`${file} can delete or overwrite stored data`)
+  for (const { file, sql } of migrations) if (mayLoseData(sql)) ask.push(`${file} can delete or overwrite stored data`)
 
   return {
     verdict: blocked.length > 0 ? 'blocked' : ask.length > 0 ? 'ask' : 'ready',
