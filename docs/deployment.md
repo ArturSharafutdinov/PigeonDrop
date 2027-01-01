@@ -235,10 +235,31 @@ Codes that confirm a new address and reset a forgotten password. Without this st
    `ok` means that the service took the letter; look whether it arrived and not among the spam. `sign in` in the error means a wrong name or password, `sender` or `recipient` usually a domain that is not verified yet, `i/o timeout` that outgoing connections to that port are closed (try the other one of 465 and 587).
 6. **Open registration.** `REGISTRATION=open` lets anyone with an email address register. Leave it out until you are ready for strangers on your server: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md). Removing the variable closes registration again; existing accounts stay.
 
+### 12. Encryption of recordings and transcripts (recommended; needed before open registration)
+
+Without this step recordings are plain files and transcripts plain text. With it a copy of the disk, the database or a backup is useless without the key. It does not protect against somebody who has broken into the running server. How it works: [`backend/README.md`](../backend/README.md#encryption).
+
+**If the key is lost, every recording and every transcript is lost**, and no backup helps. So the order matters:
+
+1. **Make the key.** It prints 64 characters and stores nothing:
+   ```bash
+   docker exec <ID> /pigeondrop encryption new-key
+   ```
+2. **Keep a copy first**, in a password manager, apart from the backups: whoever has both a backup and the key can read everything.
+3. **The variable.** In the server's application add `ENCRYPTION_KEY` and redeploy. The log shows `encryption is on`, and then `encrypted what was stored before` with the numbers.
+4. **Check it.** The first command says how many are encrypted, the second opens every recording and transcript and must end with `0 problem(s)`:
+   ```bash
+   docker exec <ID> /pigeondrop encryption status
+   docker exec <ID> /pigeondrop encryption check
+   ```
+5. **Make a new backup** now: run the dump and then the plan in Backrest ([`tools/backup`](../tools/backup/README.md)). A snapshot made while the recordings were being encrypted may hold encrypted files with a database from before their keys. Older snapshots still hold everything in the clear until they expire.
+
+The server does not start with a wrong key, or without one once something is encrypted. Do not roll back to a version from before encryption: it cannot open the recordings.
+
 ## Everyday operation
 
 - **Deployment** is automatic: a push to `main` that touches `backend/` builds the image and restarts the application; the same for the speech service when `stt/` changes. Migrations are applied at start.
-- **Rolling back:** in Coolify open the application, set **Tag** to the commit you want (`ghcr.io/<owner>/…-backend:<commit>`, the tags are on the package's page on GitHub) and press **Deploy**. Setting it back to `latest` works the same way. The pipeline does not know about a manual rollback: the `:deployed` tag stays on the last commit it deployed itself. Rolling the code back does not roll the migrations back: the older version has to work with the already updated schema.
+- **Rolling back:** in Coolify open the application, set **Tag** to the commit you want (`ghcr.io/<owner>/…-backend:<commit>`, the tags are on the package's page on GitHub) and press **Deploy**. Setting it back to `latest` works the same way. The pipeline does not know about a manual rollback: the `:deployed` tag stays on the last commit it deployed itself. Rolling the code back does not roll the migrations back: the older version has to work with the already updated schema. With `ENCRYPTION_KEY` set, do not go back to a version from before encryption (step 12).
 - **Logs:** in Coolify (the Logs tab), one JSON line per event.
 - **One copy.** Do not run two copies of the application: the rate limiters live in the process's memory and the migrations at start assume one process.
 - **Backups.** The recordings on disk and their rows in the database belong together, so both must be copied: the volume `pigeondrop-data` and the database `pigeondrop` (`pg_dump`). The scripts and the Backrest plan in [`tools/backup`](../tools/backup/README.md) do this (installation, schedule, restore check).
@@ -262,6 +283,7 @@ It must read `{ "auths": { "ghcr.io": {} } }`. If `ghcr.io` is missing, repeat `
 | `configuration:` and a line like `DATABASE_URL is required` | The variable is missing or misspelt, or the value still has `<` `>` or spaces in it |
 | `password authentication failed for user "pigeondrop"` | The password in `DATABASE_URL` does not match the role's password, or the role does not exist (PostgreSQL answers the same). In the PostgreSQL terminal: `\du`, then `ALTER ROLE pigeondrop WITH LOGIN PASSWORD '…'` (or `CREATE ROLE …`) and the same password in `DATABASE_URL`. Letters and digits only, or the address is parsed wrongly |
 | `database "pigeondrop" does not exist` | The `CREATE DATABASE` of step 3 was not run |
+| `encryption: the recordings of N account(s) are encrypted …` | `ENCRYPTION_KEY` is missing or is not the key they were encrypted with. Put the right one back from the password manager; **do not make a new one** |
 | `no such host`, `connection refused`, `i/o timeout` | The wrong PostgreSQL container name in `DATABASE_URL`, or the application and the database are on different Docker networks |
 | `permission denied` with a path `/data/…` | The storage is attached as a host folder (Directory); it must be a Volume Mount |
 

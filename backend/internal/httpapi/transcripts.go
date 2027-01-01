@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/api"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/transcribe"
 )
 
 // The text of a recording as people see it: in the list of messages (the field transcript), in the archive of all
@@ -31,6 +33,23 @@ func transcriptOf(state, text, language, engine *string, finishedAt *time.Time, 
 		code := api.TranscriptErrorCode(*errorCode)
 		t.ErrorCode = &code
 	}
+	return t
+}
+
+// openTranscript gives back the text of a recording as the model wrote it. A text that cannot be opened must not hide the
+// person's other recordings: it is logged, and shown as one that could not be made.
+func (s *Server) openTranscript(ctx context.Context, owner, message uuid.UUID, t *api.Transcript, encrypted bool) *api.Transcript {
+	if t == nil || t.Text == nil {
+		return t
+	}
+	text, err := s.Sealer.OpenText(ctx, owner, message, *t.Text, encrypted)
+	if err != nil {
+		s.Logger.Error("open a transcript", "message_id", message, "error", err)
+		code := api.TranscriptErrorCode(transcribe.CodeFileMissing)
+		t.State, t.Text, t.ErrorCode = api.TranscriptState(transcribe.StateFailed), nil, &code
+		return t
+	}
+	t.Text = &text
 	return t
 }
 
@@ -74,5 +93,6 @@ func (s *Server) RetryTranscription(ctx context.Context, request api.RetryTransc
 	if s.TranscriptionWake != nil {
 		s.TranscriptionWake()
 	}
-	return api.RetryTranscription202JSONResponse(*transcriptOf(&row.State, row.Text, row.Language, row.Engine, row.FinishedAt, row.ErrorCode)), nil
+	transcript := transcriptOf(&row.State, row.Text, row.Language, row.Engine, row.FinishedAt, row.ErrorCode)
+	return api.RetryTranscription202JSONResponse(*s.openTranscript(ctx, p.User.Id, request.Id, transcript, row.TextEncrypted)), nil
 }

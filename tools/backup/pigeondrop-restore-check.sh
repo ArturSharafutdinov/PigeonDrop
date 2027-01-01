@@ -15,7 +15,9 @@
 #   - the dump loads without a single error (psql ON_ERROR_STOP=1) the dump is damaged or the schema cannot be rebuilt
 #   - every table has exactly as many rows as the dump held (BACKUP_INFO)    the restore lost data
 #   - every row of `messages` has its file <id>.opus, the same size as bytes_received, and an Ogg file starts with "OggS"
+#     (an encrypted one starts with "PDSEAL" and is 36 bytes longer)
 #                                          the volume was not backed up, or not completely
+# It cannot look into encrypted recordings, and says how to: that takes the server's ENCRYPTION_KEY.
 # Files with no row are only counted: a recording is written before its row, so an upload at the moment of the snapshot
 # leaves one, and it is harmless.
 #
@@ -140,6 +142,8 @@ rows=0
 missing=0
 wrong_size=0
 not_ogg=0
+encrypted=0
+SEAL_OVERHEAD=36 # what encryption adds to a file (Overhead in backend/internal/seal)
 list="$(mktemp)"
 trap 'rm -f "$list"; cleanup' EXIT
 pg_run psql -d "$SCRATCH" -Atc "SELECT id, format, bytes_received FROM messages ORDER BY id" > "$list" \
@@ -151,10 +155,16 @@ while IFS='|' read -r id format bytes; do
   if [ ! -f "$file" ]; then
     missing=$((missing + 1)); echo "       missing: $id.opus"; continue
   fi
-  if [ "$(file_size "$file")" != "$bytes" ]; then
-    wrong_size=$((wrong_size + 1)); echo "       wrong size: $id.opus is $(file_size "$file") bytes, the row says $bytes"
+  # Told by the file and not by the row: the server may have encrypted it between the dump and the snapshot.
+  want="$bytes"
+  sealed=0
+  if [ "$(head -c 6 "$file" | tr -d '\000')" = PDSEAL ]; then
+    sealed=1; encrypted=$((encrypted + 1)); want=$((bytes + SEAL_OVERHEAD))
   fi
-  if [ "$format" = ogg-opus ] && [ "$(head -c 4 "$file" | tr -d '\000')" != OggS ]; then
+  if [ "$(file_size "$file")" != "$want" ]; then
+    wrong_size=$((wrong_size + 1)); echo "       wrong size: $id.opus is $(file_size "$file") bytes, the row says $want"
+  fi
+  if [ "$sealed" -eq 0 ] && [ "$format" = ogg-opus ] && [ "$(head -c 4 "$file" | tr -d '\000')" != OggS ]; then
     not_ogg=$((not_ogg + 1)); echo "       not an Ogg file: $id.opus"
   fi
 done < "$list"
@@ -166,6 +176,7 @@ elif [ $((missing + wrong_size + not_ogg)) -eq 0 ]; then
 else
   fail "of $rows recordings: $missing without a file, $wrong_size with a wrong size, $not_ogg that are not Ogg"
 fi
+[ "$encrypted" -eq 0 ] || warn "$encrypted of them are encrypted, so only their size was checked; 'pigeondrop encryption check' opens them (see the README)"
 [ "$files" -le "$rows" ] || warn "$((files - rows)) file(s) have no row: uploads of the hours around the snapshot, harmless"
 
 echo

@@ -8,6 +8,7 @@
 //	pigeondrop stt ...        speech recognition: queue status, queue old recordings, retry failed ones
 //	pigeondrop telegram ...   Telegram bot: check that it can be used
 //	pigeondrop mail ...       email: send a test letter
+//	pigeondrop encryption ... encryption of recordings: make a key, state, check
 //	pigeondrop healthcheck    exit 0 if the local server answers /healthz (for Docker)
 //	pigeondrop version
 //
@@ -34,6 +35,7 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/httpapi"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/mail"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/supervise"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/telegram"
@@ -54,6 +56,7 @@ commands:
   stt status        speech recognition queue           (also: stt check, stt enqueue -missing, stt retry -failed)
   telegram check    ask Telegram who the bot is        (also: telegram status)
   mail check <to>   send a test email
+  encryption check  open every recording             (also: encryption status, encryption new-key)
   healthcheck       exit 0 if the local server answers /healthz
   version           print the version
 `
@@ -83,6 +86,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		return nil
 	case "healthcheck":
 		return healthcheck(ctx, getenv)
+	case "encryption":
+		if len(args) == 2 && args[1] == "new-key" { // before any settings: this is how the first key is made
+			key, err := seal.NewKey()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, key)
+			return nil
+		}
+		cfg, err := config.Load(getenv)
+		if err != nil {
+			return fmt.Errorf("configuration:\n%w", err)
+		}
+		return admin(ctx, cfg, args[0], args[1:], stdin, stdout, stderr)
 	case "serve":
 		cfg, err := config.Load(getenv)
 		if err != nil {
@@ -145,14 +162,26 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 
-	intake, wake, stopWorker, err := startSpeechRecognition(ctx, cfg, queries, messages, logger)
+	sealer, err := seal.Setup(ctx, queries, cfg.EncryptionKey, cfg.EncryptionKeyPrevious)
+	if err != nil {
+		return fmt.Errorf("encryption: %w", err)
+	}
+	if sealer.On() {
+		logger.Info("encryption is on")
+		pass := &seal.Pass{Sealer: sealer, DB: queries, Tx: db.InTx(pool), Files: messages, Logger: logger}
+		go supervise.Run(ctx, logger, "encryption of what was stored before", supervise.Settings{}, pass.Run)
+	} else {
+		logger.Warn("encryption is off: recordings and transcripts are stored in the clear (see ENCRYPTION_KEY)")
+	}
+
+	intake, wake, stopWorker, err := startSpeechRecognition(ctx, cfg, queries, messages, sealer, logger)
 	if err != nil {
 		return err
 	}
 	// Stops the worker (it gives back the recording it holds) before the database pool is closed.
 	defer stopWorker()
 
-	tg, stopTelegram, err := startTelegram(ctx, cfg, queries, db.InTx(pool), messages, logger)
+	tg, stopTelegram, err := startTelegram(ctx, cfg, queries, db.InTx(pool), messages, sealer, logger)
 	if err != nil {
 		return err
 	}
@@ -180,7 +209,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Pinger: pool, DB: queries, Messages: messages, Logger: logger, DefaultServerURL: cfg.DefaultServerURL,
 			Transcription: intake, TranscriptionWake: wake,
 			Telegram: telegramBot, TelegramDelivery: tg.intake, TelegramWake: tg.wake,
-			Mail: mailer, OpenRegistration: cfg.OpenRegistration,
+			Sealer: sealer, Mail: mailer, OpenRegistration: cfg.OpenRegistration,
 			// AllowedOrigins feeds only the CSRF cross-origin check; the server sends no CORS headers.
 			Tx: db.InTx(pool), CookieSecure: cfg.CookieSecure, AllowedOrigins: cfg.AllowedOrigins, TrustProxyHeaders: cfg.TrustProxyHeaders,
 			Storage: httpapi.StorageLimits{
@@ -219,7 +248,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 // startSpeechRecognition starts the worker that turns recordings into text, if a service for it is configured.
 // It returns what the upload needs to queue a recording (nil if recognition is off), the function that wakes the
 // worker, and the function that stops it and waits until it has put its recording back in the queue.
-func startSpeechRecognition(ctx context.Context, cfg config.Config, q dbgen.Querier, files storage.Store, logger *slog.Logger) (*transcribe.Intake, func(), func(), error) {
+func startSpeechRecognition(ctx context.Context, cfg config.Config, q dbgen.Querier, files storage.Store, sealer *seal.Sealer, logger *slog.Logger) (*transcribe.Intake, func(), func(), error) {
 	if cfg.SpeechURL == "" {
 		return nil, nil, func() {}, nil
 	}
@@ -233,6 +262,7 @@ func startSpeechRecognition(ctx context.Context, cfg config.Config, q dbgen.Quer
 	worker := transcribe.NewWorker(q, files, service, logger, transcribe.Settings{
 		MaxAttempts: cfg.SpeechMaxAttempts,
 		MaxAudio:    cfg.SpeechMaxAudio,
+		Sealer:      sealer,
 		// A call may take its whole timeout, and the lease must outlast it or another worker could take the
 		// recording while the first is still waiting.
 		Lease: cfg.SpeechTimeout + 30*time.Second,
@@ -267,7 +297,7 @@ type telegramParts struct {
 
 // startTelegram starts the Telegram bot and the worker that sends recordings, if there is a token for them. It
 // returns what the server uses of them and the function that stops both and waits until they have.
-func startTelegram(ctx context.Context, cfg config.Config, q dbgen.Querier, tx telegram.TxFunc, files storage.Store, logger *slog.Logger) (telegramParts, func(), error) {
+func startTelegram(ctx context.Context, cfg config.Config, q dbgen.Querier, tx telegram.TxFunc, files storage.Store, sealer *seal.Sealer, logger *slog.Logger) (telegramParts, func(), error) {
 	if cfg.TelegramToken == "" {
 		return telegramParts{}, func() {}, nil
 	}
@@ -279,7 +309,8 @@ func startTelegram(ctx context.Context, cfg config.Config, q dbgen.Querier, tx t
 	deliverer := telegram.NewDeliverer(q, files, client, logger, telegram.DeliverySettings{
 		// A call may take its whole timeout (a recording goes up with it), and the lease must outlast it or another
 		// worker could take the delivery while the first is still waiting.
-		Lease: cfg.TelegramTimeout*2 + 30*time.Second,
+		Lease:  cfg.TelegramTimeout*2 + 30*time.Second,
+		Sealer: sealer,
 	})
 
 	botCtx, cancel := context.WithCancel(ctx)

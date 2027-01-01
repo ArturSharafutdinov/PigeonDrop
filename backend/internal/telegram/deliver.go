@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 )
 
@@ -39,10 +39,6 @@ const (
 // outcome is not known (see Failed); the last value repeats. An outage of Telegram, or its rate limit, has its own
 // pauses and does not use up attempts.
 var DefaultBackoff = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour, 6 * time.Hour}
-
-// maxFileBytes bounds what is read from a recording's file: uploads are limited to 512 KiB, so anything bigger is not
-// a recording this server stored.
-const maxFileBytes = 8 << 20
 
 // Sender is what the delivery needs of Telegram; Client is the real one and the tests have a fake.
 type Sender interface {
@@ -84,6 +80,8 @@ type DeliverySettings struct {
 	OutageMin, OutageMax time.Duration
 	// MinGap is the least time between two messages to one chat; Telegram allows about one a second (default 1 s).
 	MinGap time.Duration
+	// Sealer opens the recordings and the texts; nil means encryption is off.
+	Sealer *seal.Sealer
 }
 
 func (s DeliverySettings) withDefaults() DeliverySettings {
@@ -233,7 +231,13 @@ func (d *Deliverer) process(ctx context.Context, id uuid.UUID, attempt int32) er
 
 	text := ""
 	if subject.TranscriptState != nil && *subject.TranscriptState == "done" && subject.TranscriptText != nil {
-		text = strings.TrimSpace(*subject.TranscriptText)
+		opened, err := d.settings.Sealer.OpenText(ctx, userID, id, *subject.TranscriptText, subject.TranscriptEncrypted)
+		if errors.Is(err, seal.ErrDamaged) {
+			log.Error("the transcript cannot be opened; sending the recording without it", "error", err)
+		} else if err != nil {
+			return fmt.Errorf("open the text: %w", err)
+		}
+		text = strings.TrimSpace(opened)
 	}
 	caption, message := splitText(text)
 	sendFailed := func(err error) error { return d.afterFailure(ctx, log, id, attempt, userID, chat, err) }
@@ -258,7 +262,7 @@ func (d *Deliverer) process(ctx context.Context, id uuid.UUID, attempt int32) er
 		}
 		caption, message = "", Fit(text, MaxMessageUnits)
 	default:
-		data, err := d.read(id)
+		data, err := seal.ReadFile(d.files, id)
 		if errors.Is(err, storage.ErrNotFound) {
 			// The recording may have been deleted just now (row and file go together); only a file missing under a row
 			// that is still there is a problem.
@@ -271,6 +275,12 @@ func (d *Deliverer) process(ctx context.Context, id uuid.UUID, attempt int32) er
 		}
 		if err != nil {
 			return fmt.Errorf("read the recording: %w", err) // the lease runs out and the delivery is taken again
+		}
+		if data, err = d.settings.Sealer.Open(ctx, userID, id, seal.Recording, data); errors.Is(err, seal.ErrDamaged) {
+			log.Error("the recording's file cannot be opened", "error", err)
+			return d.fail(ctx, id, attempt, CodeFileMissing, "the file of the recording cannot be opened")
+		} else if err != nil {
+			return fmt.Errorf("open the recording: %w", err)
 		}
 
 		var duration time.Duration
@@ -417,22 +427,6 @@ func pauseAfterFailure(backoff []time.Duration, attempt int) time.Duration {
 		return 0
 	}
 	return backoff[min(max(attempt-1, 0), len(backoff)-1)]
-}
-
-func (d *Deliverer) read(id uuid.UUID) ([]byte, error) {
-	file, err := d.files.Open(storage.RecordingName(id))
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxFileBytes {
-		return nil, fmt.Errorf("the file is over %d bytes", maxFileBytes)
-	}
-	return data, nil
 }
 
 // The ways a delivery leaves the running state. Each is fenced by the attempt: if the delivery is no longer this

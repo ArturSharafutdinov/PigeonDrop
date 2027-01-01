@@ -33,13 +33,13 @@ RETURNING message_id, attempts;
 
 -- What the worker needs to know about a recording it took. No row: the recording was deleted meanwhile.
 -- name: GetTranscriptionSubject :one
-SELECT id, duration_ms, has_wav FROM messages WHERE id = $1;
+SELECT id, user_id, duration_ms, has_wav FROM messages WHERE id = $1;
 
 -- Stores the text. Only the worker that took this attempt can: if the lease ran out and another worker took the
 -- recording, or the recording was deleted, no row matches and nothing changes (the caller sees 0 rows).
 -- name: CompleteTranscription :execrows
 UPDATE transcriptions
-SET state = 'done', text = sqlc.arg(text)::text, language = sqlc.narg(language), engine = sqlc.arg(engine)::text,
+SET state = 'done', text = sqlc.arg(text)::text, text_encrypted = sqlc.arg(text_encrypted)::boolean, language = sqlc.narg(language), engine = sqlc.arg(engine)::text,
     audio_ms = sqlc.arg(audio_ms)::integer, stt_ms = sqlc.arg(stt_ms)::integer, finished_at = sqlc.arg(now)::timestamptz,
     locked_until = NULL, error_code = NULL, last_error = NULL
 WHERE message_id = sqlc.arg(message_id) AND state = 'running' AND attempts = sqlc.arg(attempt);
@@ -68,14 +68,14 @@ WHERE message_id = sqlc.arg(message_id) AND state = 'running' AND attempts = sql
 
 -- name: GetTranscription :one
 SELECT message_id, state, attempts, run_after, locked_until, enqueued_at, started_at, finished_at,
-       text, language, engine, audio_ms, stt_ms, error_code, last_error
+       text, language, engine, audio_ms, stt_ms, error_code, last_error, text_encrypted
 FROM transcriptions
 WHERE message_id = $1;
 
 -- What a person may see of one of their own recordings' transcription: no row when the recording is not theirs or
 -- was never queued.
 -- name: GetOwnTranscription :one
-SELECT t.state, t.text, t.language, t.engine, t.finished_at, t.error_code
+SELECT t.state, t.text, t.text_encrypted, t.language, t.engine, t.finished_at, t.error_code
 FROM transcriptions t
 JOIN messages m ON m.id = t.message_id
 WHERE t.message_id = sqlc.arg(message_id) AND m.user_id = sqlc.arg(user_id);

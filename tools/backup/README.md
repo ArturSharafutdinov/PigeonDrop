@@ -164,15 +164,28 @@ A copy that was never restored is not a copy. Do it once now, again after a new 
    | `the dump did not load` | the dump is damaged; `psql` stopped at the first error |
    | `restored N rows, the dump held M` | rows were lost in the restore |
    | `missing` / `wrong size` / `not an Ogg file` | the recordings volume was not copied, or not all of it |
+   | `N of them are encrypted` | a warning: the script has no key, so it looked only at the size. The next step opens them |
    | `N file(s) have no row` | a warning, not an error: uploads around the moment of the snapshot |
 
-4. Clean up what was restored: `sudo rm -rf /opt/backrest/restore/pigeondrop-test-1`.
+4. **If recordings are encrypted** (`ENCRYPTION_KEY` is set on the server), open them too: it shows that the key you keep is the right one for this copy. Run step 2 with `--keep`, and then the server's own check on the scratch database, with the key from the password manager and **not** from the server:
+
+   ```bash
+   read -rs ENCRYPTION_KEY && export ENCRYPTION_KEY
+   docker run --rm --network coolify -e ENCRYPTION_KEY -e STORAGE_DIR=/data \
+     -e DATABASE_URL='postgres://<user>:<password>@<postgres>:5432/pigeondrop_restore_test?sslmode=disable' \
+     -v /opt/backrest/restore/pigeondrop-test-1/backup/pigeondrop-data:/data:ro \
+     ghcr.io/<owner>/pigeondrop-backend:latest encryption check
+   unset ENCRYPTION_KEY
+   ```
+
+   It must end with `0 problem(s)`. Then drop the scratch database: `docker exec <postgres> dropdb -U postgres pigeondrop_restore_test`. Use the image of the version the snapshot is from: a newer one may ask for migrations that the copy does not have.
+5. Clean up what was restored: `sudo rm -rf /opt/backrest/restore/pigeondrop-test-1`.
 
 ## Restoring from scratch (after losing the server)
 
 The order, and what to have at hand:
 
-1. **The restic repository password** and the B2 keys. The password cannot be recovered: without it the snapshots are unreadable. It must be in a password manager together with Coolify's `APP_KEY` (`/data/coolify/source/.env`).
+1. **The restic repository password** and the B2 keys. The password cannot be recovered: without it the snapshots are unreadable. It must be in a password manager together with Coolify's `APP_KEY` (`/data/coolify/source/.env`) and the server's `ENCRYPTION_KEY`, without which the recordings and transcripts in the snapshot are unreadable. The plan `vps` copies Coolify's database, which holds the variable encrypted with `APP_KEY`: do not put `APP_KEY` into the same backup.
 2. Bring up Coolify and PostgreSQL (a copy of Coolify's database is in the snapshot of the plan `vps`, `/backup/coolify`), restore the PigeonDrop application from it or create it again by [`docs/deployment.md`](../../docs/deployment.md).
 3. Create the role and the database (step 3 of `docs/deployment.md`). Roles are not part of a single database's dump.
 4. Restore the snapshot of the plan `b2-pigeondrop` (as above) and load the dump **as the role** `pigeondrop`, so that it owns the tables (`SET ROLE`, because the dump was made with `--no-owner`):
@@ -197,6 +210,7 @@ The order, and what to have at hand:
 | The container was recreated or renamed | it is found by Coolify's label, not by name |
 | The wrong server was dumped (a shared PostgreSQL) | exactly one matching container is required, and the database `pigeondrop` must be in it, before `pg_dump` |
 | A restore looks successful and there is no data | the row counts are compared with the dump and every recording's file is checked |
+| The bucket and its password leaked | recordings and transcripts are still encrypted, if `ENCRYPTION_KEY` is set and is not kept with the backups |
 | A restore overwrote the live database | it goes only into `pigeondrop_restore_test`; a name equal to the live database is refused, and an existing database with that name is not overwritten |
 
 ## Good to know before a public service

@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -24,6 +25,8 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/mail"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/telegram"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/transcribe"
 )
@@ -44,6 +47,9 @@ const adminUsage = `usage:
   pigeondrop telegram check                               Telegram bot: ask Telegram who the bot is (TELEGRAM_BOT_TOKEN) and whether updates can be received
   pigeondrop telegram status                              Telegram bot: how many accounts are linked, the sending queue by state, how long the oldest waits, failures
   pigeondrop mail check <email>                            email: send a test letter through SMTP_HOST
+  pigeondrop encryption new-key                            encryption: print a new ENCRYPTION_KEY; nothing is stored
+  pigeondrop encryption status                             encryption: how many recordings and transcripts are encrypted
+  pigeondrop encryption check                              encryption: open every recording and transcript and report the ones that cannot be; changes nothing
 `
 
 func admin(ctx context.Context, cfg config.Config, group string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -92,6 +98,10 @@ func admin(ctx context.Context, cfg config.Config, group string, args []string, 
 		return sttEnqueue(ctx, q, cfg, args[1:], time.Now(), stdout, stderr)
 	case "stt retry":
 		return sttRetry(ctx, q, cfg, args[1:], time.Now(), stdout, stderr)
+	case "encryption status":
+		return encryptionStatus(ctx, q, cfg, stdout)
+	case "encryption check":
+		return encryptionCheck(ctx, q, cfg, stdout)
 	case "telegram status":
 		return telegramStatus(ctx, q, cfg, args[1:], time.Now(), stdout)
 	default:
@@ -497,6 +507,53 @@ func mailCheck(ctx context.Context, cfg config.Config, args []string, stdout io.
 		return fmt.Errorf("the mail server %s:%d did not take the letter: %w", cfg.SMTPHost, cfg.SMTPPort, err)
 	}
 	fmt.Fprintln(stdout, "ok: the mail server took the letter. Look whether it arrived, and not among the spam")
+	return nil
+}
+
+// encryptionStatus tells how far the encryption of what was stored before has got.
+func encryptionStatus(ctx context.Context, q dbgen.Querier, cfg config.Config, stdout io.Writer) error {
+	state := "off (ENCRYPTION_KEY is not set)"
+	sealer, err := seal.Setup(ctx, q, cfg.EncryptionKey, cfg.EncryptionKeyPrevious)
+	if err != nil {
+		state = "not usable: " + err.Error()
+	} else if sealer.On() {
+		state = "on, and the key is the right one"
+	}
+	c, countErr := q.CountEncrypted(ctx)
+	if countErr != nil {
+		return fmt.Errorf("count: %w", countErr)
+	}
+	fmt.Fprintf(stdout, "encryption: %s\nrecordings:  %d of %d encrypted\ntranscripts: %d of %d encrypted\n",
+		state, c.RecordingsEncrypted, c.Recordings, c.TranscriptsEncrypted, c.Transcripts)
+	return err
+}
+
+// encryptionCheck opens everything, as the server would. Pointed at a restored backup (DATABASE_URL, STORAGE_DIR) it
+// shows that the backup can be read with the key at hand.
+func encryptionCheck(ctx context.Context, q dbgen.Querier, cfg config.Config, stdout io.Writer) error {
+	sealer, err := seal.Setup(ctx, q, cfg.EncryptionKey, cfg.EncryptionKeyPrevious)
+	if err != nil {
+		return err
+	}
+	messages := filepath.Join(cfg.StorageDir, "messages")
+	if _, err := os.Stat(messages); err != nil { // NewDisk would make it, and every recording would be missing from it
+		return fmt.Errorf("STORAGE_DIR: %w", err)
+	}
+	files, err := storage.NewDisk(messages)
+	if err != nil {
+		return err
+	}
+	c, err := seal.Check(ctx, q, sealer, files)
+	if err != nil {
+		return err
+	}
+	for _, p := range c.Problems {
+		fmt.Fprintln(stdout, p)
+	}
+	fmt.Fprintf(stdout, "%d recordings and %d transcripts opened, %d of them not encrypted, %d problem(s)\n", c.Recordings, c.Transcripts, c.Plain, len(c.Problems))
+	if len(c.Problems) > 0 {
+		return fmt.Errorf("%d recordings or transcripts cannot be read", len(c.Problems))
+	}
 	return nil
 }
 
