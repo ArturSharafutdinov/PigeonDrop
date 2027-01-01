@@ -182,6 +182,7 @@ tools/        backup and restore check for the production data
 - [Architecture](docs/architecture.md): the data flow, one module at a time, and why it is built this way
 - [HTTP API](docs/api.md) and [`openapi.yaml`](backend/api/openapi.yaml)
 - [Personal Server](docs/personal-server.md): sending the recordings to a server of your own, and what such a server must do
+- [Development cycle](docs/development-cycle.md): who builds, tests and merges, and when a person is asked
 - [Device lab](docs/device-lab.md): testing the watch app on emulated watches, and the report it writes
 - [Publishing in the Zepp store](docs/publishing.md): the process, the requirements and what is still missing
 - [Deployment](docs/deployment.md) and [CI/CD](docs/ci-cd.md)

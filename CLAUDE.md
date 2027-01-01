@@ -21,6 +21,8 @@ Everything in the repository is in **English**: code, comments, documentation, t
 
 ## Git
 
+The cycle and the roles are in [`docs/development-cycle.md`](docs/development-cycle.md): the author of a change never merges it. When a pull request is ready, start the `tester` agent if the watch app changed, then the `merger` agent; it merges without asking unless the change cannot be taken back. Keep reports to the person short.
+
 Work goes through branches and pull requests, not straight to `main`. Commit your own work after finishing a task or a meaningful part of one. Messages are in English, short (an imperative subject line, optionally one line of detail) and say what was done. Stage only the files that belong to the change: the index may hold unrelated entries, so prefer explicit pathspecs. Pull requests have an English title and body (what was done, what to look at first, how it was verified, what is not verified). Use `gh pr create`; never read a token out of the keyring. Base a new branch on `main` once its parent PR is merged, and check `git log origin/main..<branch>` after any merge before assuming `main` has the work.
 
 ## Commands

@@ -196,6 +196,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: English only
         run: python3 scripts/check-language.py
+      # Here because this job runs for every pull request and takes seconds.
+      - name: Test the merge gate
+        run: node --test scripts/merge-gate.test.mjs
 
   # Looks for passwords, tokens and keys in the whole history, not only in what the pull request changes. The made-up
   # values the tests use are allowed in .gitleaks.toml.

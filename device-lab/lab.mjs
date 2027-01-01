@@ -97,7 +97,7 @@ async function main() {
 
 function commitOf(app) {
   const git = (...args) => execFileSync('git', args, { cwd: app.root, encoding: 'utf8' }).trim()
-  return { commit: git('rev-parse', '--short=12', 'HEAD'), modified: git('status', '--porcelain', '--', ...app.source) !== '' }
+  return { commit: git('rev-parse', '--short=12', 'HEAD'), modified: git('status', '--porcelain', '--', ...app.source, 'device-lab') !== '' }
 }
 
 main().then(
