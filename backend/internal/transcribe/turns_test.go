@@ -103,8 +103,10 @@ func TestWhatIsOverTheDailyLimitWaitsForTomorrowAndOthersDoNot(t *testing.T) {
 	e.user = alice
 
 	e.clock.Advance(24 * time.Hour)
-	if !e.once(w) || !e.once(w) {
-		t.Error("the next day does not begin anew")
+	for range 2 {
+		if !e.once(w) {
+			t.Error("the next day does not begin anew")
+		}
 	}
 	if e.once(w) {
 		t.Error("nothing was left, and something was taken")

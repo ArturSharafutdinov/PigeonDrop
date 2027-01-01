@@ -511,6 +511,7 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 	warned := false
 	zw := zip.NewWriter(w)
 	taken := map[string]int{} // two recordings in one second would otherwise get one name
+	var damaged []string      // what cannot be opened: the person is told, they may delete the account after this
 	for _, row := range rows {
 		if err := rc.SetWriteDeadline(time.Now().Add(archiveFileTimeout)); err != nil && !warned {
 			warned = true
@@ -523,6 +524,7 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case errors.Is(err, seal.ErrDamaged):
 				s.Logger.Error("a transcript cannot be opened, left out of the archive", "message_id", row.ID, "error", err)
+				damaged = append(damaged, "the text of the recording of "+row.ReceivedAt.UTC().Format(time.DateTime)+" UTC")
 				text = nil
 			case err != nil:
 				s.Logger.Error("open a transcript", "message_id", row.ID, "error", err)
@@ -531,10 +533,23 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 				text = &opened
 			}
 		}
-		if err := s.addToArchive(r.Context(), zw, p.User.Id, row.ID, row.ReceivedAt, text, taken); err != nil {
+		if err := s.addToArchive(r.Context(), zw, p.User.Id, row.ID, row.ReceivedAt, text, taken); errors.Is(err, seal.ErrDamaged) {
+			s.Logger.Error("a recording cannot be opened, left out of the archive", "message_id", row.ID, "error", err)
+			damaged = append(damaged, "the recording of "+row.ReceivedAt.UTC().Format(time.DateTime)+" UTC")
+		} else if err != nil {
 			// The answer is already on its way, so all that is left is to cut the archive short: a zip without its
 			// directory is rejected by unzip tools, which tells the person it is incomplete.
 			s.Logger.Error("archive of recordings broke off", "user_id", p.User.Id, "message_id", row.ID, "error", err)
+			return
+		}
+	}
+	if len(damaged) > 0 {
+		out, err := zw.Create("NOT-INCLUDED.txt")
+		if err == nil {
+			_, err = io.WriteString(out, "Damaged on the server and not in this archive:\n\n"+strings.Join(damaged, "\n")+"\n")
+		}
+		if err != nil {
+			s.Logger.Warn("could not finish the archive", "user_id", p.User.Id, "error", err)
 			return
 		}
 	}
@@ -544,16 +559,12 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 }
 
 // addToArchive copies one stored recording into the zip, and its text if there is one (an empty text, the sign of
-// a recording without speech, is not worth a file). A file that is gone (deleted since the list was read) or
-// damaged is skipped, text and all, so that it does not take the others with it; any other failure ends the archive.
+// a recording without speech, is not worth a file). A file that is gone (deleted since the list was read) is
+// skipped, text and all; for a damaged one the error is seal.ErrDamaged and nothing was written; any other failure ends the archive.
 func (s *Server) addToArchive(ctx context.Context, zw *zip.Writer, owner, id uuid.UUID, receivedAt time.Time, text *string, taken map[string]int) error {
 	data, err := s.readRecording(ctx, owner, id)
 	if errors.Is(err, storage.ErrNotFound) {
 		s.Logger.Warn("a message's file is missing, left out of the archive", "message_id", id)
-		return nil
-	}
-	if errors.Is(err, seal.ErrDamaged) {
-		s.Logger.Error("a recording cannot be opened, left out of the archive", "message_id", id, "error", err)
 		return nil
 	}
 	if err != nil {

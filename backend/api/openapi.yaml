@@ -824,6 +824,7 @@ paths:
         Every recording of the user as the files were received (`.opus`, named `PigeonDrop-<date>_<time>.opus`
         after the time they were received, in UTC), stored in the zip without compression. A recording whose text
         is ready (and not empty) has it next to it as a UTF-8 file with the same name and the extension `.txt`.
+        What is damaged on the server is left out and listed in `NOT-INCLUDED.txt`.
         The zip is named after the time of the request (`PigeonDrop-<date>_<time>.zip`).
       security:
         - cookieAuth: []

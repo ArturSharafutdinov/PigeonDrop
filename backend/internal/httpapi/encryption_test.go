@@ -124,13 +124,13 @@ func TestARecordingPutInThePlaceOfAnotherIsNotServed(t *testing.T) {
 	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, other) || strings.Contains(body, text) || strings.Contains(body, "секрет") {
 		t.Errorf("%d %s", rec.Code, body)
 	}
-	// The archive leaves out what cannot be opened, and has the rest.
+	// The archive leaves out what cannot be opened, says so, and has the rest.
 	names, _, contents := unzip(t, e.archiveOf(bob).Body.Bytes())
-	if len(names) != 1 || contents[names[0]] != string(ogg) {
+	if len(names) != 2 || contents[names[1]] != string(ogg) && contents[names[0]] != string(ogg) || !strings.Contains(contents["NOT-INCLUDED.txt"], "the recording of 2026-") {
 		t.Errorf("the archive: %v", names)
 	}
 	e.setQueue(t, other, `state = 'done', text = $2, text_encrypted = true, engine = 'm', finished_at = now()`, text)
-	if names, _, contents := unzip(t, e.archiveOf(bob).Body.Bytes()); len(names) != 1 || contents[names[0]] != string(ogg) {
+	if names, _, contents := unzip(t, e.archiveOf(bob).Body.Bytes()); len(names) != 2 || !strings.Contains(contents["NOT-INCLUDED.txt"], "the text of the recording of 2026-") {
 		t.Errorf("the archive with a damaged text: %v", names)
 	}
 	if logs := e.logs.String(); !strings.Contains(logs, "open a transcript") || strings.Contains(logs, "секрет") {

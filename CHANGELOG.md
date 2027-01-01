@@ -22,7 +22,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Backups of the database and the recordings volume with a restore check (`tools/backup`).
 
 ### Fixed
-- A recording or transcript that is damaged on the server no longer cuts off the archive of all recordings: it is left out.
+- A recording or transcript that is damaged on the server no longer cuts off the archive of all recordings: it is left out and named in `NOT-INCLUDED.txt`.
 - A recording that the watch could not make (no access to the microphone, for example) was shown as "Sent". The watch now says that nothing was recorded.
 - Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 
