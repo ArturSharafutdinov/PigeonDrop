@@ -1,0 +1,59 @@
+msgid "title"
+msgstr "Personal Server"
+
+msgid "intro"
+msgstr "Send your recordings to a server you run yourself instead of PigeonDrop. Enter its address and an access token. Use a token made just for the watch, one that can only add recordings and can be revoked."
+
+msgid "address_label"
+msgstr "Server address"
+
+msgid "token_label"
+msgstr "Access token"
+
+msgid "token_hint"
+msgstr "The token is shown while you type it. It stays in the Zepp app on this phone until the watch asks for it."
+
+msgid "ready"
+msgstr "Done here. Now on the watch open Settings, Connection, Personal Server and confirm the address."
+
+msgid "not_ready"
+msgstr "When both fields are filled in, open Settings, Connection, Personal Server on the watch."
+
+msgid "address_missing"
+msgstr "Enter the address of your server."
+
+msgid "address_too_long"
+msgstr "The address is too long (200 characters at most)."
+
+msgid "address_bad_characters"
+msgstr "The address must not contain spaces."
+
+msgid "address_no_scheme"
+msgstr "The address must start with https://"
+
+msgid "address_not_https"
+msgstr "Only https:// addresses are accepted."
+
+msgid "address_has_query"
+msgstr "Leave out everything after a ? in the address."
+
+msgid "address_has_fragment"
+msgstr "Leave out everything after a # in the address."
+
+msgid "address_has_credentials"
+msgstr "Do not put a user name or password in the address."
+
+msgid "address_bad_host"
+msgstr "The part after https:// is not a valid server name."
+
+msgid "address_bad_port"
+msgstr "The port must be a number from 1 to 65535."
+
+msgid "address_bad_path"
+msgstr "The path may only contain letters, digits and . _ ~ - between slashes."
+
+msgid "address_unusable"
+msgstr "This address cannot be used."
+
+msgid "token_problem"
+msgstr "The token must be 1 to 256 characters without spaces."
