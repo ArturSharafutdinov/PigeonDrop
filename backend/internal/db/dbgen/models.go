@@ -34,6 +34,15 @@ type DevicePairing struct {
 	RedeemedAt     *time.Time
 }
 
+type EmailCode struct {
+	Purpose   string
+	Email     string
+	CodeHash  []byte
+	Attempts  int32
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type Invitation struct {
 	ID        uuid.UUID
 	CodeHash  []byte

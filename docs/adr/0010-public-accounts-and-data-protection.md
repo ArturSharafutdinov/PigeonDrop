@@ -9,8 +9,8 @@ Status: **accepted** in the main points, 2027-01-01, and being built; what is do
 | Step | State |
 |---|---|
 | Deleting an account; backups for 30 days | built; the retention is changed by the operator in Backrest |
-| Email: confirmation, password reset; `REGISTRATION=open` | next |
-| Encryption of recordings and transcripts | to do |
+| Email: confirmation, password reset; `REGISTRATION=open` | built and switched off: the operator sets up a mail service ([deployment.md](../deployment.md), step 11), and registration opens last. Instead of unconfirmed accounts that expire after 24 hours, an account is not created until its address is confirmed |
+| Encryption of recordings and transcripts | next |
 | Fair queue and the limits | to do, before registration opens |
 
 The rest is the proposal as it was written. Every number that is not marked otherwise is an estimate.

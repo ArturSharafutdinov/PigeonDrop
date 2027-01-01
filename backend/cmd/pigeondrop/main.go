@@ -7,6 +7,7 @@
 //	pigeondrop user ...       list users, set a password
 //	pigeondrop stt ...        speech recognition: queue status, queue old recordings, retry failed ones
 //	pigeondrop telegram ...   Telegram bot: check that it can be used
+//	pigeondrop mail ...       email: send a test letter
 //	pigeondrop healthcheck    exit 0 if the local server answers /healthz (for Docker)
 //	pigeondrop version
 //
@@ -32,6 +33,7 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/httpapi"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/mail"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/supervise"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/telegram"
@@ -51,6 +53,7 @@ commands:
   user list         list users                         (also: user set-password <email>)
   stt status        speech recognition queue           (also: stt check, stt enqueue -missing, stt retry -failed)
   telegram check    ask Telegram who the bot is        (also: telegram status)
+  mail check <to>   send a test email
   healthcheck       exit 0 if the local server answers /healthz
   version           print the version
 `
@@ -92,7 +95,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			return fmt.Errorf("configuration:\n%w", err)
 		}
 		return migrate(ctx, cfg, args[1:], stdout)
-	case "invite", "user", "stt", "telegram":
+	case "invite", "user", "stt", "telegram", "mail":
 		cfg, err := config.Load(getenv)
 		if err != nil {
 			return fmt.Errorf("configuration:\n%w", err)
@@ -160,12 +163,24 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		telegramBot = tg.bot
 	}
 
+	outbox, stopMail, err := startMail(ctx, cfg, logger)
+	if err != nil {
+		return err
+	}
+	// Sends what is waiting, before the pool is closed.
+	defer stopMail()
+	var mailer httpapi.Mailer // stays nil, not a nil *mail.Outbox, when email is off
+	if outbox != nil {
+		mailer = outbox
+	}
+
 	srv := &http.Server{
 		Addr: ":" + strconv.Itoa(cfg.Port),
 		Handler: httpapi.NewHandler(&httpapi.Server{
 			Pinger: pool, DB: queries, Messages: messages, Logger: logger, DefaultServerURL: cfg.DefaultServerURL,
 			Transcription: intake, TranscriptionWake: wake,
 			Telegram: telegramBot, TelegramDelivery: tg.intake, TelegramWake: tg.wake,
+			Mail: mailer, OpenRegistration: cfg.OpenRegistration,
 			// AllowedOrigins feeds only the CSRF cross-origin check; the server sends no CORS headers.
 			Tx: db.InTx(pool), CookieSecure: cfg.CookieSecure, AllowedOrigins: cfg.AllowedOrigins, TrustProxyHeaders: cfg.TrustProxyHeaders,
 			Storage: httpapi.StorageLimits{
@@ -294,6 +309,44 @@ func startTelegram(ctx context.Context, cfg config.Config, q dbgen.Querier, tx t
 	return telegramParts{bot: bot, intake: &telegram.Intake{Wait: cfg.TelegramWait}, wake: deliverer.Wake}, stop, nil
 }
 
+// startMail starts the worker that sends email, if there is a mail server for it. It returns the queue to put letters in
+// (nil if email is off) and the function that sends what is left and stops the worker.
+func startMail(ctx context.Context, cfg config.Config, logger *slog.Logger) (*mail.Outbox, func(), error) {
+	if cfg.SMTPHost == "" {
+		return nil, func() {}, nil
+	}
+	sender, err := newSMTP(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	outbox := mail.NewOutbox(sender, logger, 200)
+	// Not ended by the signal that stops the server: the letters of the last requests are still to be sent.
+	mailCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		supervise.Run(mailCtx, logger, "email", supervise.Settings{}, outbox.Run)
+	}()
+	logger.Info("email is on", "host", cfg.SMTPHost, "port", cfg.SMTPPort, "open_registration", cfg.OpenRegistration)
+	return outbox, func() {
+		outbox.Close() // the HTTP server has stopped by now: nobody adds to the queue
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			logger.Warn("some emails were not sent before the server stopped")
+		}
+		cancel()
+	}, nil
+}
+
+func newSMTP(cfg config.Config) (*mail.SMTP, error) {
+	sender, err := mail.NewSMTP(mail.Settings{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.MailFrom})
+	if err != nil {
+		return nil, fmt.Errorf("email: %w", err)
+	}
+	return sender, nil
+}
+
 // purgeExpired deletes expired sessions and pairings once an hour until ctx ends. Expired ones are already
 // refused wherever they are used; this only keeps the tables from growing.
 func purgeExpired(ctx context.Context, q dbgen.Querier, logger *slog.Logger) {
@@ -317,8 +370,12 @@ func purgeExpired(ctx context.Context, q dbgen.Querier, logger *slog.Logger) {
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("purge expired Telegram link codes", "error", err)
 			}
-			if sessions > 0 || pairings > 0 || linkCodes > 0 {
-				logger.Info("expired entries removed", "sessions", sessions, "pairings", pairings, "telegram_link_codes", linkCodes)
+			emailCodes, err := q.DeleteExpiredEmailCodes(ctx, now)
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("purge expired codes sent by email", "error", err)
+			}
+			if sessions > 0 || pairings > 0 || linkCodes > 0 || emailCodes > 0 {
+				logger.Info("expired entries removed", "sessions", sessions, "pairings", pairings, "telegram_link_codes", linkCodes, "email_codes", emailCodes)
 			}
 		}
 	}

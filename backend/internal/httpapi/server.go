@@ -91,6 +91,11 @@ type Server struct {
 	// TelegramWake tells the delivery worker that there is something new in its queue (nil is fine).
 	TelegramWake func()
 
+	// Mail sends the codes that confirm an address and reset a password; nil means that this server sends no email.
+	Mail Mailer
+	// OpenRegistration lets people register without an invitation. Only together with Mail.
+	OpenRegistration bool
+
 	// userCodes draws the short code of a pairing; nil means auth.NewUserCode. Tests replace it to force collisions.
 	userCodes func() (display, canonical string, err error)
 	// decodeSlots holds a token for every recording being decoded right now (see concurrentDecodes).

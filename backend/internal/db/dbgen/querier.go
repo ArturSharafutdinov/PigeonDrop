@@ -62,6 +62,8 @@ type Querier interface {
 	// tests share one clock.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteAllMessages(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	DeleteEmailCodesOf(ctx context.Context, email string) error
+	DeleteExpiredEmailCodes(ctx context.Context, now time.Time) (int64, error)
 	DeleteExpiredPairings(ctx context.Context, now time.Time) (int64, error)
 	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
 	DeleteExpiredTelegramLinkCodes(ctx context.Context, now time.Time) (int64, error)
@@ -172,6 +174,9 @@ type Querier interface {
 	// Deletes the user's oldest messages, never keep_id, until the newest ones that are left fit in room bytes
 	// (the limit minus the message being kept, whatever its place in time). The files are removed by the caller.
 	PruneMessages(ctx context.Context, arg PruneMessagesParams) ([]uuid.UUID, error)
+	// Codes sent by email (see migration 00011).
+	// A new code replaces the one sent before, with its attempts.
+	PutEmailCode(ctx context.Context, arg PutEmailCodeParams) error
 	// The voice message is in Telegram: remember where, so that a retry does not send it again. Fenced by the attempt like
 	// the others, so only the worker that holds the delivery can.
 	RecordTelegramVoice(ctx context.Context, arg RecordTelegramVoiceParams) (int64, error)
@@ -201,6 +206,8 @@ type Querier interface {
 	SkipTelegramDelivery(ctx context.Context, arg SkipTelegramDeliveryParams) (int64, error)
 	// Decides, after the recording was taken, that it is not going to the model.
 	SkipTranscription(ctx context.Context, arg SkipTranscriptionParams) (int64, error)
+	// Spends the code, in the transaction of what it allows. Zero rows: somebody else spent or replaced it meanwhile.
+	SpendEmailCode(ctx context.Context, arg SpendEmailCodeParams) (int64, error)
 	// What the user's recordings take. Only the original files count; the WAV played in a browser is made on demand.
 	SumMessageBytes(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Records that the device was seen, at most once per interval: the caller passes the oldest last_seen_at
@@ -209,6 +216,9 @@ type Querier interface {
 	TouchPairingPoll(ctx context.Context, arg TouchPairingPollParams) error
 	// Slides the expiry forward, but never past the absolute limit.
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	// Counts the attempt and gives the hash to compare with. No row: there is no code, it has expired, or it has been tried
+	// too often. Counting first means that attempts made at the same moment cannot share one.
+	TryEmailCode(ctx context.Context, arg TryEmailCodeParams) ([]byte, error)
 	// Links the account to the chat, replacing the account's earlier link and clearing a block.
 	UpsertTelegramLink(ctx context.Context, arg UpsertTelegramLinkParams) error
 	// Uses the code, once: no row means someone used it first, or it has expired.

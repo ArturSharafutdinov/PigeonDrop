@@ -17,6 +17,7 @@ ALLOWED = [
     ("PigeonDrop/setting/i18n/ru-RU.po", "the Russian texts of the settings form in the Zepp app"),
     ("backend/internal/httpapi/pair.ru.json", "the Russian texts of the pairing page"),
     ("backend/internal/telegram/texts.go", "the Russian texts of the Telegram bot"),
+    ("backend/internal/mail/texts.go", "the Russian texts of the emails"),
     ("*_test.go", "test fixtures: Unicode handling and Russian rendering"),
     ("PigeonDrop/test/*", "tests of the Russian screens"),
     ("stt/tests/*", "test fixtures: Unicode handling"),
