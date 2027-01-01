@@ -17,7 +17,7 @@ PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUP
 
 **What we process, and why**
 
-*On the watch.* The app uses the microphone only while you record. Recordings are kept in the app's own storage: the last 20, and up to 50 that are still to be sent. *Settings → Clear memory* deletes them.
+*On the watch.* The app uses the microphone only while you record. Recordings are kept in the app's own storage: the last 20 that were sent, and up to 50 that are still to be sent; beyond that the oldest are deleted. *Settings → Clear memory* deletes them.
 
 *On the way.* The watch passes a recording over Bluetooth to the Zepp app on your phone, which sends it to our server over HTTPS. Between the watch and the phone it has only the protection that Bluetooth gives. The Zepp app is made by another company and has its own privacy policy.
 
@@ -26,13 +26,15 @@ PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUP
 - your email address, to sign in, confirm the address and reset a password;
 - your password, only as a hash from which it cannot be read;
 - the language you chose, and when the account was made;
+- your sign-ins on the web page: when each began and was last used;
+- if you registered with an invitation: which one, and the note we made on whom it was for;
 - the watches you paired: their name, when they were paired and last used;
-- your recordings: the audio, its length and size, and when it arrived;
+- your recordings: the audio, its length and size, when it was made and when it arrived;
 - the text made from them;
 - how much of your audio was turned into text today, for the daily limit;
 - if you link Telegram: the number of the chat, your Telegram user name and first name, and which messages were sent.
 
-*Technical data.* Your network (IP) address is used to deliver the answers and is kept in memory for up to 24 hours to stop abuse; the app does not store it. The server's log has internal numbers, times, sizes and errors, not the contents of recordings or texts.
+*Technical data.* Your network (IP) address is used to deliver the answers. To stop abuse, the server counts attempts by network address and, for sign-in and codes, by email address. These counts are only in its memory and not in the database: usually for up to 24 hours, at the longest until the server restarts. The server's log has times, sizes, errors and the internal numbers of accounts, watches and recordings, but not your email address and not the contents of recordings or texts. Log entries stay after an account is deleted, for {{LOG_RETENTION}}.
 
 *On the web page.* One cookie keeps you signed in, for at most 90 days, or 30 days without use. The browser also remembers the language you chose. There are no tracking cookies.
 
@@ -41,7 +43,7 @@ PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUP
 **Who else receives data**
 
 - *Telegram*, only if you link a chat: the voice message and its text. Telegram's privacy policy applies to them there.
-- *{{MAIL_SERVICE}}*: your email address and the letters with codes.
+- *{{MAIL_SERVICE}}*: your email address and the letters we send you: codes, and a note if somebody registers with an address that already has an account.
 - *{{HOSTING}}*, where the server runs, in {{SERVER_COUNTRY}}.
 - *{{BACKUP_PLACE}}*, where the backups are kept.
 
@@ -49,7 +51,7 @@ We give data to nobody else unless the law obliges us to.
 
 **Protection**
 
-Everything between your phone or browser and the server goes over HTTPS. Recordings and texts are stored encrypted on the server. This is not end-to-end encryption: the server opens them to make the text, to play them to you and to send them to Telegram, so whoever runs the server is technically able to read them. We do not listen to or read them.
+Everything between your phone or browser and the server goes over HTTPS. Recordings and texts are stored encrypted on the server; the other data listed above is not. This is not end-to-end encryption: the server opens them to make the text, to play them to you and to send them to Telegram, so whoever runs the server is technically able to read them. We do not listen to or read them.
 
 **How long**
 

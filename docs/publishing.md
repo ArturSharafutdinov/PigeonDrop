@@ -34,7 +34,7 @@ Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/
 
 ## The listing and the privacy statement
 
-The texts in `docs/store/` have blanks for what only the operator knows: `{{SUPPORT_EMAIL}}`, `{{OPERATOR}}`, `{{HOSTING}}`, `{{SERVER_COUNTRY}}`, `{{MAIL_SERVICE}}`, `{{BACKUP_PLACE}}`, `{{DATE}}`. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
+The texts in `docs/store/` have blanks for what only the operator knows: `{{SUPPORT_EMAIL}}`, `{{OPERATOR}}`, `{{HOSTING}}`, `{{SERVER_COUNTRY}}`, `{{MAIL_SERVICE}}`, `{{BACKUP_PLACE}}`, `{{LOG_RETENTION}}` (how long Docker keeps the server's log), `{{DATE}}`. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
 
 They promise things that are true only when the server is set up for them. Before they are published:
 

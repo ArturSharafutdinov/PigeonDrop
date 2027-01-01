@@ -16,7 +16,7 @@ Say it before you forget it. Press Record on the watch, speak, and that is all: 
 
 WHAT IT DOES
 • Records voice notes of up to 60 seconds, with the button on the screen or the watch's shortcut button.
-• Keeps them on the watch until they have arrived. No phone nearby, no internet? They are sent later.
+• Keeps up to 50 notes on the watch until they have arrived. No phone nearby, no internet? They are sent later.
 • Plays your recordings on the watch.
 • Turns speech into text, in 25 European languages.
 • Sends every note to your Telegram chat as a voice message with its text, if you link one.
