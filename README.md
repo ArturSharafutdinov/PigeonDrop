@@ -167,6 +167,8 @@ Recordings and transcripts are personal. They are stored on the server you run a
 
 With `ENCRYPTION_KEY` set, the server stores recordings and transcripts encrypted, so a stolen disk, database dump or backup cannot be read without the key. This is not end-to-end encryption: the server opens them to recognize speech and to send them to Telegram, so whoever runs the server technically can too. How to switch it on: [docs/deployment.md](docs/deployment.md), step 12.
 
+The privacy statement for people who use the public server is being prepared for the store: [docs/store/privacy.en.md](docs/store/privacy.en.md).
+
 *Delete account* on the web page removes the recordings, transcripts, watches, sessions and the Telegram link at once. Messages already in the Telegram chat stay there, and the server's backups keep a copy until they expire (30 days, if the backups are set up as [described](tools/backup/README.md)).
 
 ## Repository layout

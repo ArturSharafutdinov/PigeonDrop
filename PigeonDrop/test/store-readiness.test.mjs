@@ -52,4 +52,16 @@ console.log('2. the icons')
   ok(store.length === 240 && store[0].length === 240, 'the store icon is 240 x 240')
   ok(isCircle(store, 120), '...a circle that fills it, transparent outside') }
 
+console.log('3. the listing')
+{ const dir = new URL('../../docs/store/', import.meta.url)
+  const shots = fs.readdirSync(new URL('screenshots/', dir))
+  for (const language of ['en', 'ru']) {
+    const own = shots.filter((name) => name.startsWith(language + '-'))
+    ok(own.length >= 3, `three screenshots or more in "${language}"`)
+    ok(own.every((name) => { const alpha = alphaOf(fs.readFileSync(new URL('screenshots/' + name, dir))); return alpha.length === 360 && alpha[0].length === 360 && isCircle(alpha, 180) }), '...360 x 360, a circle, transparent outside')
+  }
+  // A blank that is in one language only is a sentence that was changed in one language only.
+  const blanks = (name) => fs.readFileSync(new URL(name, dir), 'utf8').split('\n').slice(4).join('\n').match(/\{\{\w+\}\}/g).sort().join()
+  for (const text of ['listing', 'privacy']) ok(blanks(text + '.en.md') === blanks(text + '.ru.md'), `${text}: the same blanks in both languages`) }
+
 process.exit(failures ? 1 : 0)
