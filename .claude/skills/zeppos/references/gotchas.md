@@ -12,8 +12,8 @@ Add new entries in the same form. If an entry turns out wrong, fix or remove it.
 ## Permissions and configuration
 
 **Recording needs `device:os.mic` in `app.json` `permissions`.** Without it recording throws
-`Permission Denied device:os.mic` at runtime. The permission is not mentioned anywhere in the documentation (searched for
-"mic"/"microphone": no hits), so the error message is the only source. *docs checked + device.*
+`Permission Denied device:os.mic` at runtime. The documentation used not to mention it; since (checked at commit `708bcab`,
+2026-12-31) the Recorder page names it. *docs checked + device.*
 General rule: when a call fails with `Permission Denied <code>`, put `<code>` into `permissions`. The permission page covers only
 the codes that the reference pages list.
 
@@ -66,6 +66,14 @@ bound, and close open files in `onDestroy` of the page. *device.*
 **`QRCODE` needs its `bg_*` properties.** The widget takes `x/y/w/h` for the code and separate `bg_x/bg_y/bg_w/bg_h` for its
 background. They are listed as optional (`reference/device-app-api/newAPI/ui/widget/QRCODE.mdx`), but leaving them out renders a
 background far larger than the code, past the bezel. Always set both, centred. The documentation does not say what the default background is. *docs checked + device.*
+
+## Keys
+
+**Not every watch has `KEY_SHORTCUT`.** Two-key watches do (Active 2, Balance 2); those with four or five keys (T-Rex 3, Active 3
+Premium, Balance 3) report `UP`, `DOWN`, `SELECT`, `BACK` instead, and a two-key watch with a crown turns it into `KEY_BACK` when
+the person switches on Button Mode (`guides/framework/device/physical-keys-and-button-mode.md`). A manifest with only
+`st: "r"` is built for all of them, so an action that exists only on the shortcut key cannot be done there: put it on the
+screen as well. *docs checked + build output, not tried on those watches.*
 
 ## Files
 

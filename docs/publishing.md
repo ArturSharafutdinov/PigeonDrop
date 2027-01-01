@@ -1,0 +1,41 @@
+# Publishing the watch app in the Zepp store
+
+What it takes to put PigeonDrop into the app store of the Zepp app, and where the app stands against each requirement. The rules were read on 2027-01-01 in Zepp's documentation repository (`zepp-health/zeppos-docs`, commit `708bcab`): [How to submit an App](https://docs.zepp.com/docs/distribute/), [App Review Guidelines](https://docs.zepp.com/docs/distribute/review-guidelines/), [Become a Zepp OS Developer](https://docs.zepp.com/docs/guides/become-developer/), [FAQ about app icon](https://docs.zepp.com/docs/guides/faq/icon-faq/). Read them again before a submission: they change. Nothing has been submitted yet, so how a review goes in practice is not known.
+
+## The process
+
+1. **Account.** A free individual developer account in the [Zepp Developer Console](https://console.zepp.com/), with the same Zepp account as the Zepp app. An account made through Apple, Google or WeChat needs an email and a password for `zeus login` and the simulator. The nickname (*Account Center → Account Information*) is the developer name the store shows.
+2. **Register the app** (*Create App*). The console assigns the `appId`; it has to be the one in `PigeonDrop/app.json`, or the package is refused.
+3. **Build** the release package with the real `config.js`: `zeus build` leaves a `.zab` in `PigeonDrop/dist/`.
+4. **Fill in the release form**: countries, service category (*Normal*), app category, the package (the watches and the version are read from it), languages with their texts and screenshots, the store icon, the privacy statement, the permissions, the SDKs used.
+5. **Submit for Approval.** Zepp says a review generally takes 1 to 5 working days. After a refusal the reason is in the console: fix it and use *Edit*. An update of a published app is *Version Upgrade*, with a higher `version.code`.
+
+Free apps can be published by an individual anywhere. The store's own paid channel is open only to companies registered in mainland China.
+
+## Requirements and where the app stands
+
+| Requirement | State |
+|---|---|
+| The `appId` is registered in the console under the publisher's account | **To check by the publisher.** `app.json` has 21342 |
+| One app name everywhere, no "Zepp" or "Amazfit" in app or developer names | Done; `test/store-readiness.test.mjs` checks it |
+| `defaultLanguage` is `en-US`; every offered language is complete | Done for English and Russian: watch, form in the Zepp app, manifest |
+| Works on every watch it is offered to | The package covers all round watches with API level 4.0 or newer. Those with four or five keys have no shortcut key, so the page has Record and Stop buttons. **Tried only on the Amazfit Active 2 (Round), and not yet with these buttons** |
+| No blank screens, nothing unfinished | Recording and playing work without an account. Sending needs an account, and accounts are by invitation: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md) |
+| Watch icon: a full circle with a transparent margin | Done: 248 × 248 px, a 240 px circle; `zeus` scales it to 124 px |
+| Store icon: 240 × 240 px PNG, a circle, transparent outside | Done: [`store/icon-240.png`](store/icon-240.png) |
+| Screenshots: 360 × 360 px PNG of the real interface, transparent outside the circle, three or more, in the language of the listing | **To do**, in English and Russian, from the simulator or a watch |
+| Name, short and full description in each language, with a working support email | **To do**, once what a new user gets is settled |
+| Privacy statement: what is collected, how it is used, who gets it | **To do**, after ADR 0010 |
+| Only the needed permissions | Done: the microphone only |
+| No secrets in the package, HTTPS only | Done. The package does contain `SERVER_URL`, which is public by nature |
+| External AI or model services are named | **To do** in the description: speech recognition runs on the PigeonDrop server (NVIDIA Parakeet TDT v3, CC BY 4.0, which must be credited) |
+
+Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/zeppos-skills`](https://github.com/zepp-health/zeppos-skills). It has not been run.
+
+## Before submitting
+
+- Raise `version.name` and `version.code` in `app.json`, and `version` in `package.json`.
+- Build with the real `config.js` and check that `SERVER_URL` is the public server.
+- Decide about the intermediate products: by default the `.zab` carries them, and Zepp may then rebuild the app for new watches by itself. `zeus prune --ip` removes them, and then every new kind of watch needs an upload.
+- On a real watch, in both languages: record with the button on the screen and with the shortcut button, cancel, play, pair, send a 60 s recording, open every page, go back by swiping.
+- In the simulator: the same pages on a 480 px and a 466 px round watch, one of them without a shortcut key (the T-Rex 3, for example).

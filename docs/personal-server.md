@@ -74,4 +74,4 @@ What this cannot protect against: if the server or the page were tampered with, 
 - The page says to enter the settings in the Zepp app instead; that route is itself unverified (the next point).
 - The settings screen in the Zepp app, and that the phone's Zepp app hands the values to the watch's Side Service, have been built but **not tried on a real phone or watch**. It is not known where the Zepp app shows the settings of a side-loaded app, nor whether the values survive a restart of the Zepp app.
 - The wording on the watch screens has not been looked at on the round display.
-- The settings screen is in English only.
+- The settings screen is in English and Russian; whose language it follows, the phone's or the watch's, has not been seen.
