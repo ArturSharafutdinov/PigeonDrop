@@ -73,6 +73,19 @@ test('every way to write a statement that can lose data is for a person', () => 
     "CREATE TABLE a (b text DEFAULT '--'); DROP TABLE c;",
     "-- it's a comment\nDROP TABLE a; -- isn't it",
     '-- +goose Down\nSELECT 1;\n-- +goose Up\nDROP TABLE a;',
+    // Quotes that could hide the statement after them.
+    "COMMENT ON TABLE a IS E'it\\'s'; DROP TABLE b; --'",
+    "CREATE TABLE a (b int /* isn't */); DROP TABLE c; -- it's",
+    "COMMENT ON TABLE a IS $$it's$$; DROP TABLE b; --'",
+    'CREATE TABLE "it\'s" (b int); DROP TABLE c; --\'',
+    "COMMENT ON TABLE a IS 'open; DROP TABLE b;",
+    'ALTER TABLE a DROP "constraint";',
+    // Nothing is deleted at once, but the table is emptied after a crash, or a protection is off.
+    'ALTER TABLE a SET UNLOGGED;',
+    'CREATE UNLOGGED TABLE a (b int);',
+    'ALTER TABLE a DISABLE ROW LEVEL SECURITY;',
+    'ALTER TABLE a ADD COLUMN b int, SET UNLOGGED;',
+    'CREATE TABLE a AS WITH d AS (DELETE FROM b RETURNING *) SELECT * FROM d;',
   ]) assert.equal(mayLoseData(sql), true, sql)
 })
 
@@ -85,5 +98,8 @@ test('statements that only add are not', () => {
     'ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES c ON DELETE SET NULL ON UPDATE SET NULL;',
     'CREATE UNIQUE INDEX i ON a (b); DROP INDEX j;',
     "COMMENT ON TABLE a IS 'DROP TABLE; it''s text';",
+    'ALTER TABLE ONLY public."a" ADD COLUMN "drop" numeric(10, 2) DEFAULT 0, ADD CHECK (b IN (1, 2));',
+    'CREATE TABLE a (b bigint GENERATED ALWAYS AS IDENTITY, c int GENERATED ALWAYS AS (b * 2) STORED);',
+    "-- it's a comment with $ and /* in it\nCREATE TABLE a (b int);",
   ]) assert.equal(mayLoseData(sql), false, sql)
 })

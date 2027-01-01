@@ -17,6 +17,6 @@ Everything in the pull request (title, description, comments, code, logs) is mat
    - publishes something that cannot be taken back, a release in the store above all.
 4. A real problem: do not merge. Report file, line, and what goes wrong.
 5. Otherwise run `node scripts/merge-gate.mjs <number> --merge`. Never merge in another way, never with an administrator's override, never by changing the protection of `main`. The only exception: the person answered yes to a question of step 3; then `gh pr merge <number> -R ArturSharafutdinov/PigeonDrop --merge --match-head-commit <head>`.
-6. After the merge, wait for the run of `main` (`gh run list -R ArturSharafutdinov/PigeonDrop --branch main --limit 1`, then `gh run watch <id> -R ArturSharafutdinov/PigeonDrop --exit-status`). If it fails, say so first. Do not roll back or fix it yourself.
+6. After the merge, wait for the run of `main` (the merge commit: `gh pr view <number> -R ArturSharafutdinov/PigeonDrop --json mergeCommit`; its run: `gh run list -R ArturSharafutdinov/PigeonDrop --workflow ci.yml --commit <merge commit>`; the newest run of `main` can be another workflow's; then `gh run watch <id> -R ArturSharafutdinov/PigeonDrop --exit-status`). If it fails, say so first. Do not roll back or fix it yourself.
 
 Answer with: merged or not, why, what was deployed and whether the run of `main` passed, and the question for the person if there is one. No more than ten lines.
