@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 )
 
 type Config struct {
@@ -56,6 +58,8 @@ type Config struct {
 	SpeechMaxAttempts int
 	// SpeechMaxAudio is the longest recording sent to the service. The model's memory was measured to 60 seconds.
 	SpeechMaxAudio time.Duration
+	// SpeechDailyAudio is how much of one account's audio is recognized in a day; the rest waits. 0: no limit.
+	SpeechDailyAudio time.Duration
 
 	// TelegramToken is the bot's token from @BotFather. Empty turns the Telegram bot off: no page section, no
 	// links to chats, no sending. It is a secret: it is never printed, not even in a message about its being wrong.
@@ -79,6 +83,14 @@ type Config struct {
 	MailFrom string
 	// OpenRegistration lets people register without an invitation. It needs email, which confirms their address.
 	OpenRegistration bool
+	// MaxAccounts ends open registration at that many accounts; more need an invitation. 0: no limit.
+	MaxAccounts int
+
+	// EncryptionKey is the master key that recordings and transcripts are encrypted under (see internal/seal); nil turns
+	// encryption off. Losing it loses every recording.
+	EncryptionKey []byte
+	// EncryptionKeyPrevious is the key before it, while the master key is being replaced.
+	EncryptionKeyPrevious []byte
 }
 
 // telegramToken is the shape of a bot token: the bot's number, a colon, then the secret part.
@@ -111,6 +123,8 @@ func Load(getenv func(string) string) (Config, error) {
 		SpeechTimeout:     90 * time.Second,
 		SpeechMaxAttempts: 5,
 		SpeechMaxAudio:    65 * time.Second,
+		SpeechDailyAudio:  time.Hour,
+		MaxAccounts:       100,
 
 		TelegramWait:    3 * time.Minute,
 		TelegramTimeout: 30 * time.Second,
@@ -225,6 +239,23 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if v := strings.TrimSpace(getenv("STT_DAILY_MINUTES")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 24*60 {
+			bad("STT_DAILY_MINUTES must be a number of minutes from 0 (no limit) to 1440, got %q", v)
+		} else {
+			c.SpeechDailyAudio = time.Duration(n) * time.Minute
+		}
+	}
+	if v := strings.TrimSpace(getenv("MAX_ACCOUNTS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			bad("MAX_ACCOUNTS must be a number, 0 for no limit, got %q", v)
+		} else {
+			c.MaxAccounts = n
+		}
+	}
+
 	if v := strings.TrimSpace(getenv("TELEGRAM_BOT_TOKEN")); v != "" {
 		if !telegramToken.MatchString(v) {
 			bad("TELEGRAM_BOT_TOKEN does not look like a token from @BotFather (digits, a colon, then letters and digits)") // not echoed: it is a secret
@@ -290,6 +321,19 @@ func Load(getenv func(string) string) (Config, error) {
 		c.OpenRegistration = true
 	default:
 		bad("REGISTRATION must be invite or open, got %q", v)
+	}
+
+	for name, key := range map[string]*[]byte{"ENCRYPTION_KEY": &c.EncryptionKey, "ENCRYPTION_KEY_PREVIOUS": &c.EncryptionKeyPrevious} {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			parsed, err := seal.ParseKey(v)
+			if err != nil {
+				bad("%s %w", name, err)
+			}
+			*key = parsed
+		}
+	}
+	if c.EncryptionKey == nil && c.EncryptionKeyPrevious != nil {
+		bad("ENCRYPTION_KEY_PREVIOUS is set but ENCRYPTION_KEY is not")
 	}
 
 	// ALLOWED_ORIGINS: see Config.AllowedOrigins - the CSRF check's list, not CORS.

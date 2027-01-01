@@ -8,8 +8,8 @@ WHERE device_id = $1 AND client_message_id = $2;
 
 -- Returns no row when this device already uploaded this name: a request with the same name won the race.
 -- name: InsertMessage :one
-INSERT INTO messages (id, user_id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO messages (id, user_id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at, encrypted)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (device_id, client_message_id) DO NOTHING
 RETURNING id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at;
 
@@ -18,7 +18,7 @@ RETURNING id, device_id, client_message_id, format, bytes_received, duration_ms,
 -- A message that has no row in the recognition queue has no transcript_* values (they are all null).
 -- name: ListMessages :many
 SELECT m.id, m.device_id, d.name AS device_name, m.client_message_id, m.bytes_received, m.duration_ms, m.has_wav, m.received_at,
-       t.state AS transcript_state, t.text AS transcript_text, t.language AS transcript_language,
+       t.state AS transcript_state, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted, t.language AS transcript_language,
        t.engine AS transcript_engine, t.finished_at AS transcript_finished_at, t.error_code AS transcript_error_code
 FROM messages m
 JOIN devices d ON d.id = m.device_id
@@ -31,7 +31,7 @@ LIMIT sqlc.arg(max_rows);
 -- Every message of the user, oldest first, for the archive of all recordings: only what is needed to find and
 -- name the files, and the text if it is ready (null otherwise).
 -- name: ListMessageFiles :many
-SELECT m.id, m.received_at, t.text AS transcript_text
+SELECT m.id, m.received_at, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted
 FROM messages m
 LEFT JOIN transcriptions t ON t.message_id = m.id AND t.state = 'done'
 WHERE m.user_id = $1

@@ -12,6 +12,9 @@ import (
 )
 
 type Querier interface {
+	// Counts what the model has worked on towards the account's day. The row is there since the recording was taken; if it is
+	// not, the account was deleted meanwhile.
+	AddRecognizedAudio(ctx context.Context, arg AddRecognizedAudioParams) error
 	// Approval also gives the watch a few more minutes to collect its token: a code approved in its last
 	// seconds must not expire before the next poll.
 	ApprovePairing(ctx context.Context, arg ApprovePairingParams) (uuid.UUID, error)
@@ -29,10 +32,11 @@ type Querier interface {
 	// Takes a deletion whose time has come (or whose worker died: its lease ran out). From here "Undo" is too late.
 	// No row when nothing is due.
 	ClaimTelegramSeenDeletion(ctx context.Context, arg ClaimTelegramSeenDeletionParams) (ClaimTelegramSeenDeletionRow, error)
-	// Takes the oldest recording that is ready: waiting and past its pause, or running with a lease that has run out
-	// (its worker died). SKIP LOCKED lets several workers take different ones without waiting for each other.
-	// The attempt is counted here; the caller gives it back when the model was never reached.
-	// No row when nothing is ready.
+	// Takes a recording that is ready: waiting and past its pause, or running with a lease that has run out (its worker
+	// died). Accounts take turns: the one that was served longest ago goes first, with its oldest recording. An account that
+	// has used up daily_ms today (UTC; 0: no limit) waits until tomorrow. SKIP LOCKED lets several workers take different
+	// recordings without waiting for each other. The attempt is counted here; the caller gives it back when the model was
+	// never reached. No row when nothing is ready.
 	ClaimTranscription(ctx context.Context, arg ClaimTranscriptionParams) (ClaimTranscriptionRow, error)
 	CompleteTelegramDelivery(ctx context.Context, arg CompleteTelegramDeliveryParams) (int64, error)
 	// Stores the text. Only the worker that took this attempt can: if the lease ran out and another worker took the
@@ -41,16 +45,21 @@ type Querier interface {
 	// Spends the invitation. No row means it was unknown, expired, or already used (possibly a moment ago
 	// by someone else) - the caller cannot and need not tell which.
 	ConsumeInvitation(ctx context.Context, arg ConsumeInvitationParams) (uuid.UUID, error)
+	CountAccountKeysByMaster(ctx context.Context) ([]CountAccountKeysByMasterRow, error)
+	CountEncrypted(ctx context.Context) (CountEncryptedRow, error)
 	// Deliveries given up on since a moment.
 	CountFailedTelegramDeliveriesSince(ctx context.Context, since time.Time) (int64, error)
 	// Recordings given up on since a moment.
 	CountFailedTranscriptionsSince(ctx context.Context, since time.Time) (int64, error)
+	// Accounts whose recordings wait until tomorrow, and how many recordings that is.
+	CountPostponedTranscriptions(ctx context.Context, arg CountPostponedTranscriptionsParams) (CountPostponedTranscriptionsRow, error)
 	// The operator's counts by state, for `pigeondrop telegram status`.
 	CountTelegramDeliveries(ctx context.Context) ([]CountTelegramDeliveriesRow, error)
 	// How many accounts are linked, and how many of those links are blocked.
 	CountTelegramLinks(ctx context.Context) (CountTelegramLinksRow, error)
 	// The operator's counts by state, for `pigeondrop stt status`.
 	CountTranscriptions(ctx context.Context) ([]CountTranscriptionsRow, error)
+	CountUsers(ctx context.Context) (int64, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CreateInvitationRow, error)
 	// Device pairing and paired devices. Times come from the caller (never now()).
@@ -90,6 +99,7 @@ type Querier interface {
 	// caller deletes the messages first, in the same transaction, to learn which files to remove.
 	DeleteUser(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID uuid.UUID) error
+	EncryptTranscript(ctx context.Context, arg EncryptTranscriptParams) error
 	// Puts every recording that has no row in the queue yet into it (the ones received before speech recognition was
 	// switched on), oldest first, behind whatever is queued now. A recording that cannot go to the model is recorded
 	// as skipped, like a new one. Returns the state of each row added.
@@ -112,6 +122,8 @@ type Querier interface {
 	FindUsableInvitation(ctx context.Context, arg FindUsableInvitationParams) (uuid.UUID, error)
 	// The messages are gone from the chat.
 	FinishTelegramSeenDeletion(ctx context.Context, messageID uuid.UUID) error
+	// The accounts' keys, and the pass that encrypts what was stored in the clear (internal/seal).
+	GetAccountKey(ctx context.Context, userID uuid.UUID) (GetAccountKeyRow, error)
 	// The device behind a token. No row for an unknown token or a revoked device.
 	GetDeviceByTokenHash(ctx context.Context, tokenHash []byte) (GetDeviceByTokenHashRow, error)
 	GetMessage(ctx context.Context, arg GetMessageParams) (GetMessageRow, error)
@@ -153,6 +165,7 @@ type Querier interface {
 	LatestFailedTelegramDelivery(ctx context.Context) (LatestFailedTelegramDeliveryRow, error)
 	// The latest failure, with the model's own words about it.
 	LatestFailedTranscription(ctx context.Context) (LatestFailedTranscriptionRow, error)
+	ListAccountKeysOfOtherMasters(ctx context.Context, masterID []byte) ([]ListAccountKeysOfOtherMastersRow, error)
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]ListDevicesRow, error)
 	ListInvitations(ctx context.Context) ([]ListInvitationsRow, error)
 	// Every message of the user, oldest first, for the archive of all recordings: only what is needed to find and
@@ -162,11 +175,20 @@ type Querier interface {
 	// of the previous page; both null for the first page).
 	// A message that has no row in the recognition queue has no transcript_* values (they are all null).
 	ListMessages(ctx context.Context, arg ListMessagesParams) ([]ListMessagesRow, error)
+	// Everything there is to open, for the operator's check.
+	ListMessagesToCheck(ctx context.Context, arg ListMessagesToCheckParams) ([]ListMessagesToCheckRow, error)
+	ListPlainMessages(ctx context.Context, arg ListPlainMessagesParams) ([]ListPlainMessagesRow, error)
+	ListPlainTranscripts(ctx context.Context, arg ListPlainTranscriptsParams) ([]ListPlainTranscriptsRow, error)
 	ListUsers(ctx context.Context) ([]ListUsersRow, error)
+	// The row stays locked while the file is replaced: a deletion that comes meanwhile waits, and then removes the new file.
+	// No row: deleted, or encrypted, since it was listed.
+	LockPlainMessage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	LockPlainTranscript(ctx context.Context, messageID uuid.UUID) (*string, error)
 	// Everything that changes how much room a user's recordings take (an upload counts, makes room and inserts)
 	// runs under this lock, so two uploads of one user cannot both see free room that only one of them gets.
 	// NO KEY UPDATE conflicts with itself but not with the key-share locks that inserts referencing the user take.
 	LockUserStorage(ctx context.Context, id uuid.UUID) error
+	MarkMessageEncrypted(ctx context.Context, id uuid.UUID) error
 	// When the oldest delivery still waiting (pending, or running) was queued. No row when nothing waits.
 	OldestWaitingTelegramDelivery(ctx context.Context) (time.Time, error)
 	// When the oldest recording still waiting (pending, or running) was queued. No row when nothing waits.
@@ -174,6 +196,8 @@ type Querier interface {
 	// Deletes the user's oldest messages, never keep_id, until the newest ones that are left fit in room bytes
 	// (the limit minus the message being kept, whatever its place in time). The files are removed by the caller.
 	PruneMessages(ctx context.Context, arg PruneMessagesParams) ([]uuid.UUID, error)
+	// Does nothing when the account has a key already: the first one stays, whoever made it.
+	PutAccountKey(ctx context.Context, arg PutAccountKeyParams) error
 	// Codes sent by email (see migration 00011).
 	// A new code replaces the one sent before, with its attempts.
 	PutEmailCode(ctx context.Context, arg PutEmailCodeParams) error
@@ -197,6 +221,7 @@ type Querier interface {
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (uuid.UUID, error)
 	// Only an unused invitation can be withdrawn; a used one stays as the record of who came through it.
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (int64, error)
+	RewrapAccountKey(ctx context.Context, arg RewrapAccountKeyParams) error
 	// "Seen" was pressed: delete the recording's messages from the chat at seen_until unless "Undo" comes first. Only for a
 	// recording sent to this chat, and only when nothing is scheduled yet (a second press changes nothing). No row: it was
 	// scheduled already, or is gone, or went to another chat. Returns the messages to put the "Undo" button under.

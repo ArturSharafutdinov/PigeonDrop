@@ -79,10 +79,16 @@ func (s *Server) newCode(ctx context.Context, purpose, email string) (string, er
 	return code, nil
 }
 
+// Both letters store a code whether or not the address has an account, even if nobody is told the code: otherwise a wrong
+// code would write to the database for one address and not for the other, and the time of the answer would tell them apart.
+
 func (s *Server) registerLetter(email, language string) mail.Job {
 	return func(ctx context.Context) (*mail.Message, error) {
 		user, err := s.DB.GetUserByEmail(ctx, email)
 		if err == nil {
+			if _, err := s.newCode(ctx, codeRegister, email); err != nil {
+				return nil, err
+			}
 			m := mail.AlreadyRegistered(email, user.Language)
 			return &m, nil
 		}
@@ -102,7 +108,8 @@ func (s *Server) resetLetter(email string) mail.Job {
 	return func(ctx context.Context) (*mail.Message, error) {
 		user, err := s.DB.GetUserByEmail(ctx, email)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
+			_, err := s.newCode(ctx, codeReset, email)
+			return nil, err
 		}
 		if err != nil {
 			return nil, fmt.Errorf("look up user: %w", err)
@@ -146,9 +153,13 @@ func spendCode(ctx context.Context, q dbgen.Querier, purpose, email string, hash
 }
 
 // GetAuthOptions tells the page how people register here.
-func (s *Server) GetAuthOptions(context.Context, api.GetAuthOptionsRequestObject) (api.GetAuthOptionsResponseObject, error) {
+func (s *Server) GetAuthOptions(ctx context.Context, _ api.GetAuthOptionsRequestObject) (api.GetAuthOptionsResponseObject, error) {
+	open, err := s.registrationOpen(ctx)
+	if err != nil {
+		return nil, err
+	}
 	registration := api.Invite
-	if s.OpenRegistration {
+	if open {
 		registration = api.Open
 	}
 	return api.GetAuthOptions200JSONResponse{Registration: registration, EmailCodes: s.Mail != nil}, nil

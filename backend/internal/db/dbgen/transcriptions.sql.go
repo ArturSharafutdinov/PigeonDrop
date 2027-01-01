@@ -12,23 +12,55 @@ import (
 	"github.com/google/uuid"
 )
 
+const addRecognizedAudio = `-- name: AddRecognizedAudio :exec
+UPDATE recognition_accounts
+SET audio_ms = CASE WHEN day = ($1::timestamptz AT TIME ZONE 'UTC')::date THEN audio_ms ELSE 0 END + $2::bigint,
+    day = ($1::timestamptz AT TIME ZONE 'UTC')::date
+WHERE user_id = $3
+`
+
+type AddRecognizedAudioParams struct {
+	Now     time.Time
+	AudioMs int64
+	UserID  uuid.UUID
+}
+
+// Counts what the model has worked on towards the account's day. The row is there since the recording was taken; if it is
+// not, the account was deleted meanwhile.
+func (q *Queries) AddRecognizedAudio(ctx context.Context, arg AddRecognizedAudioParams) error {
+	_, err := q.db.Exec(ctx, addRecognizedAudio, arg.Now, arg.AudioMs, arg.UserID)
+	return err
+}
+
 const claimTranscription = `-- name: ClaimTranscription :one
+WITH next AS (
+    SELECT t.message_id, m.user_id
+    FROM transcriptions t
+    JOIN messages m ON m.id = t.message_id
+    LEFT JOIN recognition_accounts a ON a.user_id = m.user_id
+    WHERE (t.state = 'pending' AND t.run_after <= $1::timestamptz
+           AND ($3::bigint = 0 OR a.user_id IS NULL OR a.audio_ms < $3::bigint
+                OR a.day <> ($1::timestamptz AT TIME ZONE 'UTC')::date))
+       OR (t.state = 'running' AND t.locked_until < $1::timestamptz)
+    ORDER BY a.last_at NULLS FIRST, t.enqueued_at, t.message_id
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+), turn AS (
+    INSERT INTO recognition_accounts (user_id, last_at, day)
+    SELECT user_id, $1::timestamptz, ($1::timestamptz AT TIME ZONE 'UTC')::date FROM next
+    ON CONFLICT (user_id) DO UPDATE SET last_at = EXCLUDED.last_at
+)
 UPDATE transcriptions
 SET state = 'running', attempts = attempts + 1, started_at = $1::timestamptz, locked_until = $2::timestamptz
-WHERE message_id = (
-    SELECT t.message_id FROM transcriptions t
-    WHERE (t.state = 'pending' AND t.run_after <= $1::timestamptz)
-       OR (t.state = 'running' AND t.locked_until < $1::timestamptz)
-    ORDER BY t.enqueued_at, t.message_id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING message_id, attempts
+FROM next
+WHERE transcriptions.message_id = next.message_id
+RETURNING transcriptions.message_id, transcriptions.attempts
 `
 
 type ClaimTranscriptionParams struct {
 	Now        time.Time
 	LeaseUntil time.Time
+	DailyMs    int64
 }
 
 type ClaimTranscriptionRow struct {
@@ -36,12 +68,13 @@ type ClaimTranscriptionRow struct {
 	Attempts  int32
 }
 
-// Takes the oldest recording that is ready: waiting and past its pause, or running with a lease that has run out
-// (its worker died). SKIP LOCKED lets several workers take different ones without waiting for each other.
-// The attempt is counted here; the caller gives it back when the model was never reached.
-// No row when nothing is ready.
+// Takes a recording that is ready: waiting and past its pause, or running with a lease that has run out (its worker
+// died). Accounts take turns: the one that was served longest ago goes first, with its oldest recording. An account that
+// has used up daily_ms today (UTC; 0: no limit) waits until tomorrow. SKIP LOCKED lets several workers take different
+// recordings without waiting for each other. The attempt is counted here; the caller gives it back when the model was
+// never reached. No row when nothing is ready.
 func (q *Queries) ClaimTranscription(ctx context.Context, arg ClaimTranscriptionParams) (ClaimTranscriptionRow, error) {
-	row := q.db.QueryRow(ctx, claimTranscription, arg.Now, arg.LeaseUntil)
+	row := q.db.QueryRow(ctx, claimTranscription, arg.Now, arg.LeaseUntil, arg.DailyMs)
 	var i ClaimTranscriptionRow
 	err := row.Scan(&i.MessageID, &i.Attempts)
 	return i, err
@@ -49,21 +82,22 @@ func (q *Queries) ClaimTranscription(ctx context.Context, arg ClaimTranscription
 
 const completeTranscription = `-- name: CompleteTranscription :execrows
 UPDATE transcriptions
-SET state = 'done', text = $1::text, language = $2, engine = $3::text,
-    audio_ms = $4::integer, stt_ms = $5::integer, finished_at = $6::timestamptz,
+SET state = 'done', text = $1::text, text_encrypted = $2::boolean, language = $3, engine = $4::text,
+    audio_ms = $5::integer, stt_ms = $6::integer, finished_at = $7::timestamptz,
     locked_until = NULL, error_code = NULL, last_error = NULL
-WHERE message_id = $7 AND state = 'running' AND attempts = $8
+WHERE message_id = $8 AND state = 'running' AND attempts = $9
 `
 
 type CompleteTranscriptionParams struct {
-	Text      string
-	Language  *string
-	Engine    string
-	AudioMs   int32
-	SttMs     int32
-	Now       time.Time
-	MessageID uuid.UUID
-	Attempt   int32
+	Text          string
+	TextEncrypted bool
+	Language      *string
+	Engine        string
+	AudioMs       int32
+	SttMs         int32
+	Now           time.Time
+	MessageID     uuid.UUID
+	Attempt       int32
 }
 
 // Stores the text. Only the worker that took this attempt can: if the lease ran out and another worker took the
@@ -71,6 +105,7 @@ type CompleteTranscriptionParams struct {
 func (q *Queries) CompleteTranscription(ctx context.Context, arg CompleteTranscriptionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeTranscription,
 		arg.Text,
+		arg.TextEncrypted,
 		arg.Language,
 		arg.Engine,
 		arg.AudioMs,
@@ -95,6 +130,33 @@ func (q *Queries) CountFailedTranscriptionsSince(ctx context.Context, since time
 	var total int64
 	err := row.Scan(&total)
 	return total, err
+}
+
+const countPostponedTranscriptions = `-- name: CountPostponedTranscriptions :one
+SELECT count(*)::bigint AS recordings, count(DISTINCT m.user_id)::bigint AS accounts
+FROM transcriptions t
+JOIN messages m ON m.id = t.message_id
+JOIN recognition_accounts a ON a.user_id = m.user_id
+WHERE t.state = 'pending' AND $1::bigint > 0 AND a.audio_ms >= $1::bigint
+  AND a.day = ($2::timestamptz AT TIME ZONE 'UTC')::date
+`
+
+type CountPostponedTranscriptionsParams struct {
+	DailyMs int64
+	Now     time.Time
+}
+
+type CountPostponedTranscriptionsRow struct {
+	Recordings int64
+	Accounts   int64
+}
+
+// Accounts whose recordings wait until tomorrow, and how many recordings that is.
+func (q *Queries) CountPostponedTranscriptions(ctx context.Context, arg CountPostponedTranscriptionsParams) (CountPostponedTranscriptionsRow, error) {
+	row := q.db.QueryRow(ctx, countPostponedTranscriptions, arg.DailyMs, arg.Now)
+	var i CountPostponedTranscriptionsRow
+	err := row.Scan(&i.Recordings, &i.Accounts)
+	return i, err
 }
 
 const countTranscriptions = `-- name: CountTranscriptions :many
@@ -239,7 +301,7 @@ func (q *Queries) FailTranscription(ctx context.Context, arg FailTranscriptionPa
 }
 
 const getOwnTranscription = `-- name: GetOwnTranscription :one
-SELECT t.state, t.text, t.language, t.engine, t.finished_at, t.error_code
+SELECT t.state, t.text, t.text_encrypted, t.language, t.engine, t.finished_at, t.error_code
 FROM transcriptions t
 JOIN messages m ON m.id = t.message_id
 WHERE t.message_id = $1 AND m.user_id = $2
@@ -251,12 +313,13 @@ type GetOwnTranscriptionParams struct {
 }
 
 type GetOwnTranscriptionRow struct {
-	State      string
-	Text       *string
-	Language   *string
-	Engine     *string
-	FinishedAt *time.Time
-	ErrorCode  *string
+	State         string
+	Text          *string
+	TextEncrypted bool
+	Language      *string
+	Engine        *string
+	FinishedAt    *time.Time
+	ErrorCode     *string
 }
 
 // What a person may see of one of their own recordings' transcription: no row when the recording is not theirs or
@@ -267,6 +330,7 @@ func (q *Queries) GetOwnTranscription(ctx context.Context, arg GetOwnTranscripti
 	err := row.Scan(
 		&i.State,
 		&i.Text,
+		&i.TextEncrypted,
 		&i.Language,
 		&i.Engine,
 		&i.FinishedAt,
@@ -277,7 +341,7 @@ func (q *Queries) GetOwnTranscription(ctx context.Context, arg GetOwnTranscripti
 
 const getTranscription = `-- name: GetTranscription :one
 SELECT message_id, state, attempts, run_after, locked_until, enqueued_at, started_at, finished_at,
-       text, language, engine, audio_ms, stt_ms, error_code, last_error
+       text, language, engine, audio_ms, stt_ms, error_code, last_error, text_encrypted
 FROM transcriptions
 WHERE message_id = $1
 `
@@ -301,16 +365,18 @@ func (q *Queries) GetTranscription(ctx context.Context, messageID uuid.UUID) (Tr
 		&i.SttMs,
 		&i.ErrorCode,
 		&i.LastError,
+		&i.TextEncrypted,
 	)
 	return i, err
 }
 
 const getTranscriptionSubject = `-- name: GetTranscriptionSubject :one
-SELECT id, duration_ms, has_wav FROM messages WHERE id = $1
+SELECT id, user_id, duration_ms, has_wav FROM messages WHERE id = $1
 `
 
 type GetTranscriptionSubjectRow struct {
 	ID         uuid.UUID
+	UserID     uuid.UUID
 	DurationMs *int32
 	HasWav     bool
 }
@@ -319,7 +385,12 @@ type GetTranscriptionSubjectRow struct {
 func (q *Queries) GetTranscriptionSubject(ctx context.Context, id uuid.UUID) (GetTranscriptionSubjectRow, error) {
 	row := q.db.QueryRow(ctx, getTranscriptionSubject, id)
 	var i GetTranscriptionSubjectRow
-	err := row.Scan(&i.ID, &i.DurationMs, &i.HasWav)
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DurationMs,
+		&i.HasWav,
+	)
 	return i, err
 }
 

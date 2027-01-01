@@ -88,7 +88,7 @@ RETURNING message_id, attempts;
 SELECT m.id, m.format, m.duration_ms, u.language AS user_language,
        d.chat_id AS delivery_chat_id, d.voice_message_id,
        l.user_id AS link_user_id, l.chat_id AS link_chat_id, l.blocked_at AS link_blocked_at,
-       t.state AS transcript_state, t.text AS transcript_text
+       t.state AS transcript_state, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted
 FROM telegram_deliveries d
 JOIN messages m ON m.id = d.message_id
 JOIN users u ON u.id = m.user_id

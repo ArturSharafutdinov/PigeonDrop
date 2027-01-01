@@ -34,6 +34,17 @@ func (q *Queries) ConsumeInvitation(ctx context.Context, arg ConsumeInvitationPa
 	return id, err
 }
 
+const countUsers = `-- name: CountUsers :one
+SELECT count(*)::bigint AS total FROM users
+`
+
+func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsers)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 INSERT INTO invitations (code_hash, note, created_at, expires_at)
 VALUES ($1, $2, $3, $4)

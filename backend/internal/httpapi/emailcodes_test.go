@@ -346,3 +346,70 @@ func TestDeletingAnAccountTakesItsCodesWithIt(t *testing.T) {
 		t.Error("the address is still there")
 	}
 }
+
+// A wrong code must cost the server the same whoever the address belongs to: a write in one case only would show in the
+// time of the answer.
+func TestAWrongCodeDoesTheSameWorkWithAndWithoutAnAccount(t *testing.T) {
+	e, box := withMail(t, true)
+	e.join(t, box, "alice@example.com")
+	letters := len(box.letters)
+	for i, email := range []string{"alice@example.com", "nobody@example.com"} {
+		if rec := e.forgot(email, ip(10+i)); rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d", email, rec.Code)
+		}
+		if rec := e.reset(email, "BBBB-BBBB", "another good password", ip(20+i)); rec.Code != http.StatusBadRequest || codeOf(t, rec) != "wrong_code" {
+			t.Errorf("%s: %d", email, rec.Code)
+		}
+		fields := map[string]any{"email": email, "password": goodPassword}
+		if rec := e.registerWith(fields, ip(30+i)); rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d", email, rec.Code)
+		}
+		fields["emailCode"] = "BBBB-BBBB"
+		if rec := e.registerWith(fields, ip(40+i)); rec.Code != http.StatusBadRequest || codeOf(t, rec) != "wrong_code" {
+			t.Errorf("%s: %d", email, rec.Code)
+		}
+		if n := e.count(t, `SELECT count(*) FROM email_codes WHERE email = $1 AND attempts = 1`, email); n != 2 {
+			t.Errorf("%s: %d counted attempts, want one for each purpose", email, n)
+		}
+	}
+	// Nobody without an account is written to about a password, and Alice gets no code for an account she has.
+	if got := box.letters[letters:]; len(got) != 3 || codeInLetter.MatchString(got[1].Text) {
+		t.Errorf("letters: %v", got)
+	}
+}
+
+func TestOpenRegistrationEndsWhenTheServerIsFull(t *testing.T) {
+	box := &mailbox{t: t}
+	e := newEnvWith(t, func(s *Server) { s.Mail, s.OpenRegistration, s.MaxAccounts = box, true, 2 })
+	registration := func() any { return bodyOf(t, e.call(http.MethodGet, "/v1/auth/options", ""))["registration"] }
+	e.join(t, box, "one@example.com", ip(1))
+	if got := registration(); got != "open" {
+		t.Errorf("with room: %v", got)
+	}
+	// This one asked while there was room; the last place goes to somebody faster.
+	late := map[string]any{"email": "late@example.com", "password": goodPassword}
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusAccepted {
+		t.Fatal(rec.Code)
+	}
+	late["emailCode"] = box.code("late@example.com")
+	two := e.join(t, box, "two@example.com", ip(3))
+
+	if got := registration(); got != "invite" {
+		t.Errorf("when full: %v", got)
+	}
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusForbidden || codeOf(t, rec) != "invalid_invite" {
+		t.Errorf("when full, without an invitation: %d", rec.Code)
+	}
+	late["inviteCode"] = e.invite(t, time.Hour) // whom the operator invites comes in all the same
+	if rec := e.registerWith(late, ip(2)); rec.Code != http.StatusCreated {
+		t.Errorf("when full, with an invitation: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range []*http.Cookie{two, sessionCookieOf(e.login("late@example.com", goodPassword))} {
+		if rec := e.deleteAccount(c, goodPassword); rec.Code != http.StatusNoContent {
+			t.Fatal(rec.Code)
+		}
+	}
+	if got := registration(); got != "open" {
+		t.Errorf("when somebody has left: %v", got)
+	}
+}

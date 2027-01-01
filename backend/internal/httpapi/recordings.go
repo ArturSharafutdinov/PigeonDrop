@@ -20,6 +20,7 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/api"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/audio"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 )
 
@@ -105,7 +106,12 @@ func (s *Server) UploadMessage(ctx context.Context, request api.UploadMessageReq
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Messages.Put(opusFile(id), data); err != nil {
+	sealed, err := s.Sealer.Seal(ctx, dev.UserID, id, seal.Recording, data)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt recording: %w", err)
+	}
+	if err := s.Messages.Put(opusFile(id), sealed); err != nil {
+		s.discardMessage(id) // it may be in place although the disk failed afterwards
 		return nil, fmt.Errorf("save recording: %w", err)
 	}
 
@@ -123,7 +129,7 @@ func (s *Server) UploadMessage(ctx context.Context, request api.UploadMessageReq
 		var err error
 		row, err = q.InsertMessage(ctx, dbgen.InsertMessageParams{
 			ID: id, UserID: dev.UserID, DeviceID: dev.ID, ClientMessageID: body.MessageId, Format: string(format),
-			BytesReceived: int64(len(data)), DurationMs: durationMs, HasWav: decodable, ReceivedAt: s.now(),
+			BytesReceived: int64(len(data)), DurationMs: durationMs, HasWav: decodable, ReceivedAt: s.now(), Encrypted: s.Sealer.On(),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // an identical upload finished first (fresh stays false)
@@ -329,7 +335,8 @@ func (s *Server) ListMessages(ctx context.Context, request api.ListMessagesReque
 		messages = append(messages, api.Message{
 			Id: r.ID, MessageId: r.ClientMessageID, DeviceId: r.DeviceID, DeviceName: r.DeviceName,
 			BytesReceived: r.BytesReceived, DurationMs: duration, HasWav: r.HasWav, ReceivedAt: r.ReceivedAt,
-			Transcript: transcriptOf(r.TranscriptState, r.TranscriptText, r.TranscriptLanguage, r.TranscriptEngine, r.TranscriptFinishedAt, r.TranscriptErrorCode),
+			Transcript: s.openTranscript(ctx, p.User.Id, r.ID,
+				transcriptOf(r.TranscriptState, r.TranscriptText, r.TranscriptLanguage, r.TranscriptEngine, r.TranscriptFinishedAt, r.TranscriptErrorCode), r.TranscriptEncrypted),
 		})
 	}
 	return api.ListMessages200JSONResponse{Messages: messages, NextCursor: next}, nil
@@ -433,7 +440,7 @@ func (s *Server) handleMessageAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	file, err := s.Messages.Open(name)
+	data, err := s.readRecording(r.Context(), p.User.Id, id)
 	if errors.Is(err, storage.ErrNotFound) {
 		s.Logger.Error("a message's file is missing", "message_id", id, "file", name)
 		notFound()
@@ -444,11 +451,9 @@ func (s *Server) handleMessageAudio(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	defer file.Close()
 
-	var content io.ReadSeeker = file
 	if asWAV {
-		wav, err := s.decodeToWAV(r.Context(), file)
+		data, err = s.decodeToWAV(r.Context(), data)
 		if err != nil {
 			if r.Context().Err() == nil {
 				s.Logger.Error("convert message for playback", "message_id", id, "error", err)
@@ -456,7 +461,6 @@ func (s *Server) handleMessageAudio(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		content = bytes.NewReader(wav)
 	}
 
 	h := w.Header()
@@ -464,7 +468,7 @@ func (s *Server) handleMessageAudio(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "private, no-cache")
 	h.Set("Content-Disposition", fmt.Sprintf(`inline; filename="PigeonDrop-%s.%s"`, row.ReceivedAt.UTC().Format("2006-01-02_15-04-05"), extension))
-	http.ServeContent(w, r, "", row.ReceivedAt, content)
+	http.ServeContent(w, r, "", row.ReceivedAt, bytes.NewReader(data))
 }
 
 // archiveFileTimeout is how long the write of one file of the archive may take; a file is at most the size of a
@@ -507,16 +511,45 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 	warned := false
 	zw := zip.NewWriter(w)
 	taken := map[string]int{} // two recordings in one second would otherwise get one name
+	var damaged []string      // what cannot be opened: the person is told, they may delete the account after this
 	for _, row := range rows {
 		if err := rc.SetWriteDeadline(time.Now().Add(archiveFileTimeout)); err != nil && !warned {
 			warned = true
 			s.Logger.Warn("could not extend the write deadline of an archive download; a slow download may be cut off by the server's write timeout",
 				"user_id", p.User.Id, "error", err)
 		}
-		if err := s.addToArchive(zw, row.ID, row.ReceivedAt, row.TranscriptText, taken); err != nil {
+		text := row.TranscriptText
+		if text != nil {
+			opened, err := s.Sealer.OpenText(r.Context(), p.User.Id, row.ID, *text, row.TranscriptEncrypted)
+			switch {
+			case errors.Is(err, seal.ErrDamaged):
+				s.Logger.Error("a transcript cannot be opened, left out of the archive", "message_id", row.ID, "error", err)
+				damaged = append(damaged, "the text of the recording of "+row.ReceivedAt.UTC().Format(time.DateTime)+" UTC")
+				text = nil
+			case err != nil:
+				s.Logger.Error("open a transcript", "message_id", row.ID, "error", err)
+				return // cut short, see below
+			default:
+				text = &opened
+			}
+		}
+		if err := s.addToArchive(r.Context(), zw, p.User.Id, row.ID, row.ReceivedAt, text, taken); errors.Is(err, seal.ErrDamaged) {
+			s.Logger.Error("a recording cannot be opened, left out of the archive", "message_id", row.ID, "error", err)
+			damaged = append(damaged, "the recording of "+row.ReceivedAt.UTC().Format(time.DateTime)+" UTC")
+		} else if err != nil {
 			// The answer is already on its way, so all that is left is to cut the archive short: a zip without its
 			// directory is rejected by unzip tools, which tells the person it is incomplete.
 			s.Logger.Error("archive of recordings broke off", "user_id", p.User.Id, "message_id", row.ID, "error", err)
+			return
+		}
+	}
+	if len(damaged) > 0 {
+		out, err := zw.Create("NOT-INCLUDED.txt")
+		if err == nil {
+			_, err = io.WriteString(out, "Damaged on the server and not in this archive:\n\n"+strings.Join(damaged, "\n")+"\n")
+		}
+		if err != nil {
+			s.Logger.Warn("could not finish the archive", "user_id", p.User.Id, "error", err)
 			return
 		}
 	}
@@ -527,9 +560,9 @@ func (s *Server) handleMessagesArchive(w http.ResponseWriter, r *http.Request) {
 
 // addToArchive copies one stored recording into the zip, and its text if there is one (an empty text, the sign of
 // a recording without speech, is not worth a file). A file that is gone (deleted since the list was read) is
-// skipped, text and all; any other failure ends the archive.
-func (s *Server) addToArchive(zw *zip.Writer, id uuid.UUID, receivedAt time.Time, text *string, taken map[string]int) error {
-	file, err := s.Messages.Open(opusFile(id))
+// skipped, text and all; for a damaged one the error is seal.ErrDamaged and nothing was written; any other failure ends the archive.
+func (s *Server) addToArchive(ctx context.Context, zw *zip.Writer, owner, id uuid.UUID, receivedAt time.Time, text *string, taken map[string]int) error {
+	data, err := s.readRecording(ctx, owner, id)
 	if errors.Is(err, storage.ErrNotFound) {
 		s.Logger.Warn("a message's file is missing, left out of the archive", "message_id", id)
 		return nil
@@ -537,7 +570,6 @@ func (s *Server) addToArchive(zw *zip.Writer, id uuid.UUID, receivedAt time.Time
 	if err != nil {
 		return fmt.Errorf("open: %w", err)
 	}
-	defer file.Close()
 
 	base := "PigeonDrop-" + receivedAt.UTC().Format("2006-01-02_15-04-05")
 	stem := base
@@ -550,7 +582,7 @@ func (s *Server) addToArchive(zw *zip.Writer, id uuid.UUID, receivedAt time.Time
 	if err != nil {
 		return fmt.Errorf("add %s.opus: %w", stem, err)
 	}
-	if _, err := io.Copy(out, file); err != nil {
+	if _, err := out.Write(data); err != nil {
 		return fmt.Errorf("copy %s.opus: %w", stem, err)
 	}
 	if text == nil || *text == "" {
@@ -567,13 +599,18 @@ func (s *Server) addToArchive(zw *zip.Writer, id uuid.UUID, receivedAt time.Time
 	return nil
 }
 
-// decodeToWAV reads a stored recording and makes the WAV that a browser plays. Few of these run at once.
-func (s *Server) decodeToWAV(ctx context.Context, file io.Reader) ([]byte, error) {
-	// The limit is far above what an upload may be; it only keeps a damaged or foreign file from filling memory.
-	data, err := io.ReadAll(io.LimitReader(file, MaxBodyBytes))
+// readRecording reads a stored recording and decrypts it if it is encrypted. A recording is small (see
+// StorageLimits.MaxAudioBytes), so it is always handled whole.
+func (s *Server) readRecording(ctx context.Context, owner, id uuid.UUID) ([]byte, error) {
+	data, err := seal.ReadFile(s.Messages, id)
 	if err != nil {
-		return nil, fmt.Errorf("read recording: %w", err)
+		return nil, err
 	}
+	return s.Sealer.Open(ctx, owner, id, seal.Recording, data)
+}
+
+// decodeToWAV makes the WAV that a browser plays. Few of these run at once.
+func (s *Server) decodeToWAV(ctx context.Context, data []byte) ([]byte, error) {
 	release, err := s.acquireDecodeSlot(ctx)
 	if err != nil {
 		return nil, err

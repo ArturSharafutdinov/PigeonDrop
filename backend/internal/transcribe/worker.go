@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"math"
 	"time"
@@ -14,12 +13,9 @@ import (
 
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/audio"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 )
-
-// maxFileBytes bounds what is read from a recording's file: uploads are limited to 512 KiB, so anything bigger
-// is not a recording this server stored.
-const maxFileBytes = 8 << 20
 
 // Settings of a Worker. Zero values mean the defaults (see withDefaults).
 type Settings struct {
@@ -27,6 +23,9 @@ type Settings struct {
 	MaxAttempts int
 	// MaxAudio is the longest recording sent to the model (default 65 s).
 	MaxAudio time.Duration
+	// DailyAudio is how much of one account's audio is recognized in a day (UTC); the rest waits for the next one. 0: no
+	// limit.
+	DailyAudio time.Duration
 	// Poll is how long an idle worker waits before it looks at the queue again (default 2 s); a new recording wakes
 	// it sooner.
 	Poll time.Duration
@@ -40,6 +39,8 @@ type Settings struct {
 	// OutageMin and OutageMax are the first and the longest pause while the service cannot be reached; the pause
 	// doubles with each failed try (defaults 15 s and 5 minutes).
 	OutageMin, OutageMax time.Duration
+	// Sealer opens the recordings and encrypts the texts; nil means encryption is off.
+	Sealer *seal.Sealer
 }
 
 func (s Settings) withDefaults() Settings {
@@ -131,12 +132,12 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
-// RunOnce takes the oldest recording that is ready and deals with it. It reports whether there was one. An error
+// RunOnce takes the next recording that is ready (see ClaimTranscription) and deals with it. It reports whether there was one. An error
 // means the queue itself could not be used (the database); what happens to a recording, good or bad, is not an
 // error here.
 func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	now := w.now()
-	claimed, err := w.db.ClaimTranscription(ctx, dbgen.ClaimTranscriptionParams{Now: now, LeaseUntil: now.Add(w.settings.Lease)})
+	claimed, err := w.db.ClaimTranscription(ctx, dbgen.ClaimTranscriptionParams{Now: now, LeaseUntil: now.Add(w.settings.Lease), DailyMs: w.settings.DailyAudio.Milliseconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -171,7 +172,7 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 		return w.skip(ctx, id, attempt, CodeTooLong, fmt.Sprintf("the recording is %d ms, the limit is %s", *subject.DurationMs, w.settings.MaxAudio))
 	}
 
-	data, err := w.read(id)
+	data, err := seal.ReadFile(w.files, id)
 	if errors.Is(err, storage.ErrNotFound) {
 		// The recording may have been deleted just now (row and file go together); only a file missing under a
 		// row that is still there is a problem.
@@ -186,6 +187,13 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 		return fmt.Errorf("read the recording: %w", err) // the lease runs out and the recording is taken again
 	}
 
+	if data, err = w.settings.Sealer.Open(ctx, subject.UserID, id, seal.Recording, data); errors.Is(err, seal.ErrDamaged) {
+		log.Error("the recording's file cannot be opened", "error", err)
+		return w.fail(ctx, id, attempt, CodeFileMissing, "the file of the recording cannot be opened")
+	} else if err != nil {
+		return fmt.Errorf("open the recording: %w", err)
+	}
+
 	wav, err := audio.ToWAV(data)
 	if err != nil {
 		return w.skip(ctx, id, attempt, CodeNotDecodable, "the recording cannot be decoded: "+err.Error())
@@ -193,6 +201,12 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 
 	started := time.Now()
 	result, err := w.service.Transcribe(ctx, wav)
+	if err == nil || countsAsWork(err) {
+		ms := audioMs(wav)
+		if err := w.db.AddRecognizedAudio(ctx, dbgen.AddRecognizedAudioParams{UserID: subject.UserID, AudioMs: ms, Now: w.now()}); err != nil {
+			log.Error("count the recording towards the account's day", "error", err) // not worth losing the text for
+		}
+	}
 	if err != nil {
 		return w.afterFailure(ctx, log, id, attempt, err)
 	}
@@ -200,8 +214,12 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 		log.Info("the speech recognition service is reachable again")
 	}
 	text := CleanText(result.Text)
+	sealed, encrypted, err := w.settings.Sealer.SealText(ctx, subject.UserID, id, text)
+	if err != nil {
+		return fmt.Errorf("encrypt the text: %w", err)
+	}
 	stored, err := w.db.CompleteTranscription(ctx, dbgen.CompleteTranscriptionParams{
-		MessageID: id, Attempt: attempt, Now: w.now(), Text: text, Engine: result.Engine,
+		MessageID: id, Attempt: attempt, Now: w.now(), Text: sealed, TextEncrypted: encrypted, Engine: result.Engine,
 		Language: nonEmpty(result.Language), AudioMs: clamp32(result.AudioMs), SttMs: clamp32(result.SttMs),
 	})
 	if err != nil {
@@ -215,6 +233,15 @@ func (w *Worker) process(ctx context.Context, id uuid.UUID, attempt int32) error
 	log.Info("recording recognized", "request_id", result.RequestID, "engine", result.Engine,
 		"audio_ms", result.AudioMs, "stt_ms", result.SttMs, "ms", time.Since(started).Milliseconds(), "chars", len([]rune(text)))
 	return nil
+}
+
+// audioMs is the length of a WAV that audio.ToWAV made: a header of 44 bytes, then 16 kHz, 16 bits, mono.
+func audioMs(wav []byte) int64 { return int64(max(len(wav)-44, 0)) / 32 }
+
+// countsAsWork tells whether the model spent time on a recording although the call failed.
+func countsAsWork(err error) bool {
+	var failure *Error
+	return errors.As(err, &failure) && failure.Kind == Failed
 }
 
 // afterFailure decides what a failed call means for the recording (see Kind).
@@ -259,22 +286,6 @@ func (w *Worker) afterFailure(ctx context.Context, log *slog.Logger, id uuid.UUI
 		log.Warn("the model did not answer; trying the recording again later", "pause", pause, "error", detail)
 		return w.release(ctx, id, attempt, 0, now.Add(pause), detail)
 	}
-}
-
-func (w *Worker) read(id uuid.UUID) ([]byte, error) {
-	file, err := w.files.Open(storage.RecordingName(id))
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxFileBytes {
-		return nil, fmt.Errorf("the file is over %d bytes", maxFileBytes)
-	}
-	return data, nil
 }
 
 // The four ways a recording leaves the running state. Each is fenced by the attempt: if the recording is no longer

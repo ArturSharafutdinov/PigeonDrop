@@ -15,11 +15,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - English and Russian interface on the watch, in the form in the Zepp app and on the pairing page.
 - Device lab (`device-lab/`): runs the app on emulated watches of seven models in both languages and writes a report with screenshots.
 - Email (`SMTP_*`, off by default): new addresses are confirmed with a code, and a forgotten password can be reset. `REGISTRATION=open` lets people register without an invitation; the default stays `invite`.
+- Encryption of recordings and transcripts on the server (`ENCRYPTION_KEY`, off by default): AES-256-GCM with a random key for each account; older recordings are encrypted in the background; `pigeondrop encryption new-key|status|check`. Without the key everything works as before.
+- Limits for a server with many people: accounts take turns in the recognition queue, each has 60 minutes of recognition a day (`STT_DAILY_MINUTES`; the rest waits for the next day), and open registration ends at 100 accounts (`MAX_ACCOUNTS`).
 - Delete account: on the web page, with the password; removes the recordings, transcripts, watches, sessions and the Telegram link at once.
 - CI: tests, linting, vulnerability, secret and shell checks, image builds; deployment through Coolify.
 - Backups of the database and the recordings volume with a restore check (`tools/backup`).
 
 ### Fixed
+- A recording or transcript that is damaged on the server no longer cuts off the archive of all recordings: it is left out and named in `NOT-INCLUDED.txt`.
 - A recording that the watch could not make (no access to the microphone, for example) was shown as "Sent". The watch now says that nothing was recorded.
 - Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 

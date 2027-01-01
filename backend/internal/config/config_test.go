@@ -24,7 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
 	// Speech recognition is off until the service is named, and has its defaults ready for when it is.
-	if c.SpeechURL != "" || c.SpeechToken != "" || c.SpeechTimeout != 90*time.Second || c.SpeechMaxAttempts != 5 || c.SpeechMaxAudio != 65*time.Second {
+	if c.SpeechURL != "" || c.SpeechToken != "" || c.SpeechTimeout != 90*time.Second || c.SpeechMaxAttempts != 5 || c.SpeechMaxAudio != 65*time.Second || c.SpeechDailyAudio != time.Hour || c.MaxAccounts != 100 {
 		t.Fatalf("unexpected speech recognition defaults: %+v", c)
 	}
 	// The Telegram bot is off until it has a token.
@@ -60,11 +60,11 @@ func TestLoadValues(t *testing.T) {
 		"STT_TOKEN":             " shared-secret ",
 		"STT_TIMEOUT":           "2m",
 		"STT_MAX_ATTEMPTS":      "3",
-		"STT_MAX_AUDIO_SECONDS": "30.5",
-		"TELEGRAM_BOT_TOKEN":    " 123456789:AAH-test_token0123456789abcdefghijk ",
-		"TELEGRAM_API_URL":      " http://localhost:8081/ ",
-		"TELEGRAM_WAIT":         "90s",
-		"TELEGRAM_TIMEOUT":      "10s",
+		"STT_MAX_AUDIO_SECONDS": "30.5", "STT_DAILY_MINUTES": "0", "MAX_ACCOUNTS": "7",
+		"TELEGRAM_BOT_TOKEN": " 123456789:AAH-test_token0123456789abcdefghijk ",
+		"TELEGRAM_API_URL":   " http://localhost:8081/ ",
+		"TELEGRAM_WAIT":      "90s",
+		"TELEGRAM_TIMEOUT":   "10s",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -75,8 +75,8 @@ func TestLoadValues(t *testing.T) {
 		CookieSecure: false, TrustProxyHeaders: true, AllowedOrigins: []string{"http://localhost:5173", "https://app.example.com"},
 		AccountStorageBytes: 2000000,
 		SpeechURL:           "http://stt:8000", SpeechToken: "shared-secret", SpeechTimeout: 2 * time.Minute, SpeechMaxAttempts: 3,
-		SpeechMaxAudio: 30*time.Second + 500*time.Millisecond,
-		TelegramToken:  "123456789:AAH-test_token0123456789abcdefghijk", TelegramAPIURL: "http://localhost:8081",
+		SpeechMaxAudio: 30*time.Second + 500*time.Millisecond, MaxAccounts: 7,
+		TelegramToken: "123456789:AAH-test_token0123456789abcdefghijk", TelegramAPIURL: "http://localhost:8081",
 		TelegramWait: 90 * time.Second, TelegramTimeout: 10 * time.Second,
 		SMTPPort: 587,
 	}
@@ -99,14 +99,14 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 		"STT_URL":               "stt:8000",
 		"STT_TIMEOUT":           "forever",
 		"STT_MAX_ATTEMPTS":      "0",
-		"STT_MAX_AUDIO_SECONDS": "-3",
+		"STT_MAX_AUDIO_SECONDS": "-3", "STT_DAILY_MINUTES": "1441", "MAX_ACCOUNTS": "-1",
 	}))
 	if err == nil {
 		t.Fatal("expected an error")
 	}
 	for _, part := range []string{"DATABASE_URL is required", "PORT must", "DEFAULT_SERVER_URL must", "MIGRATE_ON_START must", "LOG_LEVEL must", "MAX_DB_CONNS must",
 		"COOKIE_SECURE must", "TRUST_PROXY_HEADERS must", `STORAGE_ACCOUNT_BYTES must be a number of bytes, at least 100000, got "100MB"`, `ALLOWED_ORIGINS must list origins like https://app.example.com, got "not-an-origin"`,
-		`got "https://app.example.com/path"`, "STT_URL must", "STT_TIMEOUT must", "STT_MAX_ATTEMPTS must", "STT_MAX_AUDIO_SECONDS must"} {
+		`got "https://app.example.com/path"`, "STT_URL must", "STT_TIMEOUT must", "STT_MAX_ATTEMPTS must", "STT_MAX_AUDIO_SECONDS must", "STT_DAILY_MINUTES must", "MAX_ACCOUNTS must"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("error does not mention %q:\n%v", part, err)
 		}
@@ -239,6 +239,35 @@ func TestEmailSettings(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		} else if strings.Contains(err.Error(), "top-secret") {
 			t.Errorf("%s: the password is in the error: %v", name, err)
+		}
+	}
+}
+
+func TestEncryptionSettings(t *testing.T) {
+	load := func(extra map[string]string) (Config, error) {
+		return Load(func(k string) string {
+			if k == "DATABASE_URL" {
+				return "postgres://localhost/x"
+			}
+			return extra[k]
+		})
+	}
+	one, two := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	if c, err := load(nil); err != nil || c.EncryptionKey != nil {
+		t.Errorf("without a key: %v", err)
+	}
+	c, err := load(map[string]string{"ENCRYPTION_KEY": " " + one + "\n", "ENCRYPTION_KEY_PREVIOUS": two})
+	if err != nil || len(c.EncryptionKey) != 32 || c.EncryptionKey[0] != 0xab || c.EncryptionKeyPrevious[0] != 0xcd {
+		t.Errorf("%v", err)
+	}
+	for name, extra := range map[string]map[string]string{
+		"ENCRYPTION_KEY must be":             {"ENCRYPTION_KEY": one[:60]},
+		"ENCRYPTION_KEY_PREVIOUS must be":    {"ENCRYPTION_KEY": one, "ENCRYPTION_KEY_PREVIOUS": "not a key at all"},
+		"ENCRYPTION_KEY_PREVIOUS is set but": {"ENCRYPTION_KEY_PREVIOUS": two},
+	} {
+		_, err := load(extra)
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), one[:60]) || strings.Contains(err.Error(), "not a key at all") || strings.Contains(err.Error(), two) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

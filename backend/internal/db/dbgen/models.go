@@ -8,7 +8,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AccountKey struct {
+	UserID     uuid.UUID
+	WrappedKey []byte
+	MasterID   []byte
+	CreatedAt  time.Time
+}
 
 type Device struct {
 	ID         uuid.UUID
@@ -63,6 +71,14 @@ type Message struct {
 	DurationMs      *int32
 	HasWav          bool
 	ReceivedAt      time.Time
+	Encrypted       bool
+}
+
+type RecognitionAccount struct {
+	UserID  uuid.UUID
+	LastAt  time.Time
+	Day     pgtype.Date
+	AudioMs int64
 }
 
 type Session struct {
@@ -113,21 +129,22 @@ type TelegramLinkCode struct {
 }
 
 type Transcription struct {
-	MessageID   uuid.UUID
-	State       string
-	Attempts    int32
-	RunAfter    time.Time
-	LockedUntil *time.Time
-	EnqueuedAt  time.Time
-	StartedAt   *time.Time
-	FinishedAt  *time.Time
-	Text        *string
-	Language    *string
-	Engine      *string
-	AudioMs     *int32
-	SttMs       *int32
-	ErrorCode   *string
-	LastError   *string
+	MessageID     uuid.UUID
+	State         string
+	Attempts      int32
+	RunAfter      time.Time
+	LockedUntil   *time.Time
+	EnqueuedAt    time.Time
+	StartedAt     *time.Time
+	FinishedAt    *time.Time
+	Text          *string
+	Language      *string
+	Engine        *string
+	AudioMs       *int32
+	SttMs         *int32
+	ErrorCode     *string
+	LastError     *string
+	TextEncrypted bool
 }
 
 type User struct {

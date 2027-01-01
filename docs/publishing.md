@@ -20,7 +20,7 @@ Free apps can be published by an individual anywhere. The store's own paid chann
 | One app name everywhere, no "Zepp" or "Amazfit" in app or developer names | Done; `test/store-readiness.test.mjs` checks it |
 | `defaultLanguage` is `en-US`; every offered language is complete | Done for English and Russian: watch, form in the Zepp app, manifest |
 | Works on every watch it is offered to | The package covers all round watches with API level 4.0 or newer. Those with four or five keys have no shortcut key, so the page has Record and Stop buttons. **Tried only on the Amazfit Active 2 (Round), and not yet with these buttons** |
-| No blank screens, nothing unfinished | Recording and playing work without an account. Sending needs an account, and accounts are by invitation until `REGISTRATION=open` is set, which waits for the encryption of recordings: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md) |
+| No blank screens, nothing unfinished | Recording and playing work without an account. Sending needs an account, and accounts are by invitation until `REGISTRATION=open` is set, which waits for the operator to switch on encryption and email: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md) |
 | Watch icon: a full circle with a transparent margin | Done: 248 × 248 px, a 240 px circle; `zeus` scales it to 124 px |
 | Store icon: 240 × 240 px PNG, a circle, transparent outside | Done: [`store/icon-240.png`](store/icon-240.png) |
 | Screenshots: 360 × 360 px PNG of the real interface, transparent outside the circle, three or more, in the language of the listing | **To do**, in English and Russian, from the simulator or a watch |

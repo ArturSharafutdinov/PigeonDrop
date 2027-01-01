@@ -16,6 +16,7 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/api"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/auth"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/storage"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/telegram"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/transcribe"
@@ -91,10 +92,14 @@ type Server struct {
 	// TelegramWake tells the delivery worker that there is something new in its queue (nil is fine).
 	TelegramWake func()
 
+	// Sealer encrypts recordings and transcripts; nil means that they are stored as they are.
+	Sealer *seal.Sealer
 	// Mail sends the codes that confirm an address and reset a password; nil means that this server sends no email.
 	Mail Mailer
 	// OpenRegistration lets people register without an invitation. Only together with Mail.
 	OpenRegistration bool
+	// MaxAccounts ends open registration at that many accounts (0: never); then the server asks for an invitation again.
+	MaxAccounts int
 
 	// userCodes draws the short code of a pairing; nil means auth.NewUserCode. Tests replace it to force collisions.
 	userCodes func() (display, canonical string, err error)

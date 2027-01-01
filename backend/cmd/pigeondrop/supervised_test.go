@@ -64,7 +64,7 @@ func TestAPanicInTheSpeechRecognitionWorkerDoesNotStopTheServer(t *testing.T) {
 	q := &panickingQueue{}
 	cfg := config.Config{SpeechURL: "http://127.0.0.1:1", SpeechTimeout: time.Second, SpeechMaxAttempts: 5, SpeechMaxAudio: time.Minute}
 
-	_, _, stop, err := startSpeechRecognition(context.Background(), cfg, q, nil, newLogger(logs, slog.LevelInfo))
+	_, _, stop, err := startSpeechRecognition(context.Background(), cfg, q, nil, nil, newLogger(logs, slog.LevelInfo))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestAPanicInTheTelegramLoopsDoesNotStopTheServerAndTheBotMovesPastTheUpdate
 		DefaultServerURL: "https://pigeon.example.com",
 	}
 
-	_, stop, err := startTelegram(context.Background(), cfg, q, nil, nil, newLogger(logs, slog.LevelInfo))
+	_, stop, err := startTelegram(context.Background(), cfg, q, nil, nil, nil, newLogger(logs, slog.LevelInfo))
 	if err != nil {
 		t.Fatal(err)
 	}
