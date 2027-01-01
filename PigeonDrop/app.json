@@ -9,8 +9,8 @@
       "name": "0.1.0"
     },
     "icon": "icon.png",
-    "vender": "zepp",
-    "description": "record and send voice messages from your watch"
+    "vender": "Artur Sharafutdinov",
+    "description": "Voice recorder that can send recordings to your server"
   },
   "permissions": [
     "device:os.mic"
@@ -53,6 +53,9 @@
   },
   "i18n": {
     "en-US": {
+      "appName": "PigeonDrop"
+    },
+    "ru-RU": {
       "appName": "PigeonDrop"
     }
   },
