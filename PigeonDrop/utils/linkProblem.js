@@ -9,7 +9,8 @@
 //   'server' - the phone answered, but it could not reach the server: no internet on the phone, or the
 //              server (or the proxy in front of it) is down.
 //
-// Each text has lines short enough for the round display at the size used by the status labels.
+// Each text has lines short enough for the round display at the size used by the status labels, the first one the
+// shortest: with the lines the main page adds below, it ends up near the top edge, where the display is narrow.
 
 import { t } from '../i18n'
 

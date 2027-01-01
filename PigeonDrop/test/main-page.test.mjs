@@ -36,9 +36,9 @@ let page = mk(); page.build(); reset(); timeouts.length = 0
 page.toggleRecording()
 ok(heldFor(5000), 'recording holds the screen for the limit (5 s) + slack -> ' + stubs.log.slice(0, 4).join(' | '))
 ok(stubs.log.indexOf('recorder.start') > stubs.log.indexOf('pausePalmScreenOff 5000'), 'screen held BEFORE recorder.start (no gap)')
-ok(last() === 'Recording\n00:00\nPress again\nto stop', 'initial text shows 00:00 -> ' + JSON.stringify(last()))
-now += 1000; tickFn(); ok(last().includes('\n00:01\n'), 'after 1 s shows 00:01')
-now += 2400; tickFn(); ok(last().includes('\n00:03\n'), 'after 3.4 s shows 00:03 (wall clock, floored)')
+ok(last() === 'Recording\n00:00', 'initial text shows 00:00 -> ' + JSON.stringify(last()))
+now += 1000; tickFn(); ok(last().endsWith('\n00:01'), 'after 1 s shows 00:01')
+now += 2400; tickFn(); ok(last().endsWith('\n00:03'), 'after 3.4 s shows 00:03 (wall clock, floored)')
 reset()
 page.toggleRecording()
 ok(stubs.log.includes('recorder.stop'), 'stop: recorder stopped')
@@ -53,7 +53,7 @@ console.log('--- 2. recording limit auto-stops, sends, and holds the screen for 
 page = mk(); page.build(); reset(); timeouts.length = 0; now = 2_000_000
 page.toggleRecording()
 for (let i = 1; i <= 4; i++) { now += 1000; tickFn() }
-ok(page.state.recording === true && last().includes('\n00:04\n'), 'still recording at 4 s')
+ok(page.state.recording === true && last().endsWith('\n00:04'), 'still recording at 4 s')
 reset(); now += 1000; tickFn()
 ok(page.state.recording === false && stubs.log.includes('recorder.stop') && stubs.log.includes('retryPendingUploads'), 'limit reached at 5 s: recording stopped and queued for upload')
 ok(last().startsWith('Recording limit\nreached'), 'user told why -> ' + JSON.stringify(last()))
@@ -100,9 +100,9 @@ ok(last() === 'Could not send\nTimed out in 60000ms.\nQueued: 3', 'error shown, 
 stubs.listener({ state: 'connecting', pending: 2 }); ok(last() === 'Connecting to phone...\nQueued: 2', 'connecting -> ' + JSON.stringify(last()))
 // The two link problems get their own words, with what to do about each; every other failure keeps its own reason.
 stubs.listener({ state: 'error', kind: 'phone', message: 'Timed out in 10000ms.', pending: 3 })
-ok(last() === 'Phone is not reachable\nRestart the\nZepp app\nQueued: 3', 'the phone does not answer: says so and tells to restart Zepp -> ' + JSON.stringify(last()))
+ok(last() === 'No connection\nto the phone. Restart\nthe Zepp app\nQueued: 3', 'the phone does not answer: says so and tells to restart Zepp -> ' + JSON.stringify(last()))
 stubs.listener({ state: 'error', kind: 'server', message: 'server: no answer in 30 s', pending: 1 })
-ok(last() === 'Server is unreachable\nCheck the internet\non the phone\n(no answer in 30 s)\nQueued: 1', 'the phone cannot reach the server: says so, with the reason -> ' + JSON.stringify(last()))
+ok(last() === 'No connection\nto the server. Check\nthe phone\'s internet\n(no answer in 30 s)\nQueued: 1', 'the phone cannot reach the server: says so, with the reason -> ' + JSON.stringify(last()))
 ok(!last().includes('Zepp') && !last().includes('server:'), '...without the other problem\'s advice or the technical prefix')
 stubs.listener({ state: 'error', kind: 'other', message: 'cannot open file', pending: 1 })
 ok(last() === 'Could not send\ncannot open file\nQueued: 1', 'an unknown kind falls back to the reason -> ' + JSON.stringify(last()))
@@ -137,11 +137,17 @@ ok(page.state.uploadHoldTimer === null && holdTimers() === 0, '7d: starting a re
 ok(heldFor(5000), '7d: recording hold replaces the upload hold -> ' + stubs.log.filter((l) => /Bright|Off/.test(l)).join(' | '))
 reset(); fireTimeouts(UPLOAD); stubs.listener({ state: 'done', pending: 0 })
 ok(!released() && page.state.recording === true, '7d: late upload events during the new recording never release the screen')
-// 7e. nothing to send after stop: no hold is kept
+// 7e. the recorder left no file (no access to the microphone, say): no hold is kept, and nothing is claimed to be sent
 stubs.setPending(0)
 page = mk(); page.build(); reset(); page.toggleRecording(); page.toggleRecording()
-ok(released() && page.state.uploadHoldTimer === null && holdTimers() === 0, '7e: empty queue after stop -> screen released immediately, no timer left')
-ok(last().startsWith('Sent'), '7e: status -> ' + JSON.stringify(last().split('\n')[0]))
+ok(released() && page.state.uploadHoldTimer === null && holdTimers() === 0, '7e: nothing recorded -> screen released immediately, no timer left')
+ok(last() === 'Nothing was recorded.\nPlease try again', '7e: status -> ' + JSON.stringify(last()))
+ok(stubs.log.includes('setActive null') && !stubs.log.includes('retryPendingUploads'), '7e: no file is left marked as being written, and no upload starts')
+stubs.setOthers(['voice_9.opus'])
+page = mk(); page.build(); reset(); page.toggleRecording(); page.toggleRecording()
+ok(last() === 'Nothing was recorded.\nPlease try again', '7e: older recordings in the queue do not hide it -> ' + JSON.stringify(last()))
+stubs.setOthers([])
+stubs.listener({ state: 'done', pending: 0, nothing: true }); ok(last() === 'Nothing was recorded.\nPlease try again', '7e: a sweep that found only empty files does not say "Sent" either')
 stubs.setPending(1)
 // 7f. recording started and stopped repeatedly: never more than one timer outstanding
 page = mk(); page.build(); timeouts.length = 0
@@ -188,12 +194,12 @@ console.log('--- 9. a watch that is not paired ---')
 stubs.setPaired(false)
 page = mk(); page.build(); reset(); timeouts.length = 0; now = 11_000_000
 page.toggleRecording(); reset(); page.toggleRecording()
-ok(last() === 'Saved. Watch is not\npaired: Settings\n→ Connection', '9a: after stop -> ' + JSON.stringify(last()))
+ok(last() === 'Saved on the watch.\nTo send it: Settings\n→ Connection', '9a: after stop -> ' + JSON.stringify(last()))
 ok(stubs.log.includes('retryPendingUploads'), '9a: the queue is still kicked (it reports "unpaired" by itself)')
 // 9b. the limit message is kept in front of it
 page = mk(); page.build(); page.toggleRecording(); reset()
 for (let i = 1; i <= 5; i++) { now += 1000; tickFn() }
-ok(last().startsWith('Recording limit\nreached') && last().includes('not\npaired'), '9b: limit + unpaired -> ' + JSON.stringify(last()))
+ok(last().startsWith('Recording limit\nreached') && last().includes('Saved on the watch'), '9b: limit + unpaired -> ' + JSON.stringify(last()))
 // 9c. what the upload queue reports
 reset(); stubs.listener({ state: 'unpaired', pending: 2, revoked: false })
 ok(last() === 'Watch is not paired\nSettings →\nConnection\nQueued: 2', '9c: never paired -> ' + JSON.stringify(last()))
@@ -262,13 +268,15 @@ console.log('--- 11. "Cancel": a recording in progress can be thrown away ---')
   const corner = (o) => Math.max(Math.hypot(o.x - 240, o.y - 240), Math.hypot(o.x + o.w - 240, o.y - 240), Math.hypot(o.x - 240, o.y + o.h - 240), Math.hypot(o.x + o.w - 240, o.y + o.h - 240))
 
   page = fresh()
-  ok(!find('Cancel').visible && find('Settings').visible && find('Recordings').visible, '11a: idle: "Cancel" is hidden, the way to settings and the list is open')
-  const cancel = find('Cancel')
-  ok(corner(cancel.opts) < 230, '11a: the button is inside the round display\'s safe radius (' + Math.round(corner(cancel.opts)) + ' < 230)')
-  ok(stubs.widgets.indexOf(cancel) > stubs.widgets.indexOf(find('Settings')) && stubs.widgets.indexOf(cancel) > stubs.widgets.indexOf(find('Recordings')), '11a: it is created after the two it replaces, so it lies on top of them')
-  ok(cancel.opts.y >= 250 && cancel.opts.y < 290, '11a: it sits right under the stopwatch text (y=' + cancel.opts.y + ')')
+  const shown = () => stubs.widgets.filter((w) => w.type === 'BUTTON' && w.visible).map((w) => w.opts.text).join()
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  const visibleOverlaps = () => { const v = stubs.widgets.filter((w) => w.visible).map((w) => w.opts); return v.some((a, i) => v.slice(i + 1).some((b) => overlap(a, b))) }
+  ok(shown() === 'Record,Settings,Recordings', '11a: idle: Record and the way to settings and the list -> ' + shown())
+  for (const w of stubs.widgets.filter((w) => w.type === 'BUTTON')) ok(corner(w.opts) < 230, '11a: "' + w.opts.text + '" is inside the round display\'s safe radius (' + Math.round(corner(w.opts)) + ' < 230)')
+  ok(!visibleOverlaps(), '11a: nothing shown overlaps anything else, the status text included')
   page.toggleRecording()
-  ok(find('Cancel').visible && !find('Settings').visible && !find('Recordings').visible, '11b: recording: only "Cancel" is shown')
+  ok(shown() === 'Stop,Cancel', '11b: recording: only Stop and Cancel are shown -> ' + shown())
+  ok(!visibleOverlaps(), '11b: ...and they overlap nothing either')
   find('Settings').opts.click_func(); find('Recordings').opts.click_func()
   ok(!stubs.log.some((l) => l.startsWith('push ')), '11b: even if a hidden button were pressed, no page opens during a recording')
   page.toggleRecording()
@@ -281,7 +289,7 @@ console.log('--- 11. "Cancel": a recording in progress can be thrown away ---')
   ok(stubs.log.includes('discard voice_1.opus'), '11c: the file is deleted -> ' + stubs.log.join(' | '))
   ok(stubs.log.indexOf('setActive null') > stubs.log.indexOf('discard voice_1.opus'), '11c: the file stays "the one being written" until it is gone, so no sweep can pick it up')
   ok(!stubs.log.includes('pruneRecordings') && !stubs.log.includes('retryPendingUploads'), '11c: nothing is pruned and no upload starts: the recording goes nowhere')
-  ok(last() === 'Recording cancelled\n\nClick to record\nLong press to play\nthe last one', '11c: the screen is the main one again -> ' + JSON.stringify(last()))
+  ok(last() === 'Cancelled\n\nTap Record or use\nthe shortcut button,\nif the watch has one', '11c: the screen is the main one again -> ' + JSON.stringify(last()))
   ok(page.state.recording === false && page.state.recorder === null && cleared === 1 && tickFn === null, '11c: not recording, the stopwatch is stopped')
   ok(released() && page.state.uploadHoldTimer === null && holdTimers() === 0, '11c: the screen is let go, no upload hold is armed (the recording\'s hold is gone)')
   ok(!find('Cancel').visible && find('Settings').visible && find('Recordings').visible, '11c: the two buttons are back, "Cancel" is hidden')
@@ -362,3 +370,20 @@ console.log('--- 14. the recorder fails to stop ---')
   ok(stubs.log.includes('setActive null') && stubs.log.includes('pruneRecordings') && stubs.log.includes('retryPendingUploads'), '14: what was written is kept and sent like any recording -> ' + stubs.log.join(' | '))
   ok(logged.some((l) => l.startsWith('recorder.stop failed')), '14: the failure is logged')
   ok(page.state.uploadHoldTimer !== null || stubs.log.includes('resetPageBrightTime'), '14: the screen is not left held for a recording that is over') }
+
+console.log('--- 15. recording without the shortcut button: Record and Stop on the screen ---')
+{
+  // Watches with four or five keys have no shortcut key, so the screen alone must be enough.
+  const find = (text) => stubs.widgets.find((w) => w.opts.text === text)
+  stubs.widgets.length = 0
+  const page = mk(); page.build(); reset(); timeouts.length = 0
+  find('Stop').opts.click_func()
+  ok(stubs.log.length === 0 && !page.state.recording, '15a: Stop with nothing to stop does nothing')
+  find('Record').opts.click_func()
+  ok(page.state.recording === true && stubs.log.includes('recorder.start'), '15b: Record starts a recording')
+  reset(); find('Record').opts.click_func()
+  ok(stubs.log.length === 0 && page.state.recording === true, '15b: a second tap on Record (it is hidden by then) neither stops it nor starts another')
+  find('Stop').opts.click_func()
+  ok(page.state.recording === false && stubs.log.includes('recorder.stop') && stubs.log.includes('retryPendingUploads'), '15c: Stop ends it, keeps it and queues it')
+  ok(!stubs.log.some((l) => l.startsWith('discard')), '15c: ...and deletes nothing')
+}

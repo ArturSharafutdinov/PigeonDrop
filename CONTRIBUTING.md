@@ -33,6 +33,11 @@ make generate               # after editing api/openapi.yaml or internal/db/quer
 cd PigeonDrop
 npm test                    # plain node:test on stubs of the Zepp OS modules, nothing to install
 
+# The watch app on emulated watches (Windows; see docs/device-lab.md)
+cd device-lab
+npm ci && npm run setup     # once, about 1.1 GB
+npm run lab
+
 # Speech recognition service (Python)
 cd stt
 python3 -m unittest discover -s tests -t .

@@ -1,0 +1,19 @@
+{
+  "name": "device-lab",
+  "version": "0.1.0",
+  "description": "Runs watch apps on emulated watches and writes a report",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "setup": "node lab.mjs setup",
+    "lab": "node lab.mjs run"
+  },
+  "devDependencies": {
+    "7zip-bin": "5.2.0"
+  }
+}

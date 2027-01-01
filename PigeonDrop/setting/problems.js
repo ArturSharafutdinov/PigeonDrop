@@ -3,35 +3,35 @@
 // functions of the text, tested in test/settings-app.test.mjs. The rules are the ones the watch applies, from
 // zepp-link/device/serverUrl.js, so what is accepted here is accepted there.
 //
-// Each function returns a sentence for the person, or null when there is nothing to say (including when the field is empty:
-// nobody is told off before they have typed).
+// Each function returns the key of a sentence in setting/i18n/*.po, or null when there is nothing to say (including when the
+// field is empty: nobody is told off before they have typed).
 
 import { normalizeServerUrl, isUsableToken } from '../../zepp-link/device/serverUrl'
 
 const ADDRESS_PROBLEMS = {
-  not_text: 'Enter the address of your server.',
-  empty: 'Enter the address of your server.',
-  too_long: 'The address is too long (200 characters at most).',
-  bad_characters: 'The address must not contain spaces.',
-  no_scheme: 'The address must start with https://',
-  not_https: 'Only https:// addresses are accepted.',
-  has_query: 'Leave out everything after a ? in the address.',
-  has_fragment: 'Leave out everything after a # in the address.',
-  has_credentials: 'Do not put a user name or password in the address.',
-  bad_host: 'The part after https:// is not a valid server name.',
-  bad_port: 'The port must be a number from 1 to 65535.',
-  bad_path: 'The path may only contain letters, digits and . _ ~ - between slashes.',
+  not_text: 'address_missing',
+  empty: 'address_missing',
+  too_long: 'address_too_long',
+  bad_characters: 'address_bad_characters',
+  no_scheme: 'address_no_scheme',
+  not_https: 'address_not_https',
+  has_query: 'address_has_query',
+  has_fragment: 'address_has_fragment',
+  has_credentials: 'address_has_credentials',
+  bad_host: 'address_bad_host',
+  bad_port: 'address_bad_port',
+  bad_path: 'address_bad_path',
 }
 
 export function addressProblem(text) {
   if (typeof text !== 'string' || text.trim() === '') return null
   const checked = normalizeServerUrl(text)
-  return checked.ok ? null : ADDRESS_PROBLEMS[checked.reason] || 'This address cannot be used.'
+  return checked.ok ? null : ADDRESS_PROBLEMS[checked.reason] || 'address_unusable'
 }
 
 export function tokenProblem(text) {
   if (typeof text !== 'string' || text.trim() === '') return null
-  return isUsableToken(text.trim()) ? null : 'The token must be 1 to 256 characters without spaces.'
+  return isUsableToken(text.trim()) ? null : 'token_problem'
 }
 
 // What the form shows under the fields once both are valid: where to go next.

@@ -1,0 +1,59 @@
+msgid "title"
+msgstr "Свой сервер"
+
+msgid "intro"
+msgstr "Записи можно отправлять не в PigeonDrop, а на ваш собственный сервер. Введите его адрес и токен доступа. Создайте токен специально для часов: такой, который умеет только добавлять записи и который можно отозвать."
+
+msgid "address_label"
+msgstr "Адрес сервера"
+
+msgid "token_label"
+msgstr "Токен доступа"
+
+msgid "token_hint"
+msgstr "Токен виден, пока вы его вводите. Он остаётся в приложении Zepp на этом телефоне, пока его не запросят часы."
+
+msgid "ready"
+msgstr "Здесь всё готово. Теперь откройте на часах: Настройки, Подключение, Свой сервер, и подтвердите адрес."
+
+msgid "not_ready"
+msgstr "Когда оба поля заполнены, откройте на часах: Настройки, Подключение, Свой сервер."
+
+msgid "address_missing"
+msgstr "Введите адрес вашего сервера."
+
+msgid "address_too_long"
+msgstr "Адрес слишком длинный (не больше 200 символов)."
+
+msgid "address_bad_characters"
+msgstr "В адресе не должно быть пробелов."
+
+msgid "address_no_scheme"
+msgstr "Адрес должен начинаться с https://"
+
+msgid "address_not_https"
+msgstr "Принимаются только адреса https://"
+
+msgid "address_has_query"
+msgstr "Уберите из адреса знак ? и всё после него."
+
+msgid "address_has_fragment"
+msgstr "Уберите из адреса знак # и всё после него."
+
+msgid "address_has_credentials"
+msgstr "Не указывайте в адресе имя пользователя и пароль."
+
+msgid "address_bad_host"
+msgstr "После https:// указано неверное имя сервера."
+
+msgid "address_bad_port"
+msgstr "Порт должен быть числом от 1 до 65535."
+
+msgid "address_bad_path"
+msgstr "Путь может содержать только латинские буквы, цифры и знаки . _ ~ - между косыми чертами."
+
+msgid "address_unusable"
+msgstr "Этот адрес использовать нельзя."
+
+msgid "token_problem"
+msgstr "Токен должен содержать от 1 до 256 символов без пробелов."

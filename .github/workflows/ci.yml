@@ -68,7 +68,7 @@ jobs:
           this='\.github/workflows/ci\.yml'
           # The pairing page's script (backend/) is tested against files the watch app shares with it: the test vector of
           # the relay envelope and the table of addresses (PigeonDrop/test/fixtures), so a change to those is a change to both.
-          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "watch:(PigeonDrop/|zepp-link/)" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
+          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "watch:(PigeonDrop/|zepp-link/|device-lab/)" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
             if grep -Eq "^(${area#*:}|${this}$)" <<< "$files"; then value=true; else value=false; fi
             echo "${area%%:*}=$value" | tee -a "$GITHUB_OUTPUT"
           done
@@ -154,6 +154,10 @@ jobs:
         run: npm test
       - name: Audit the dependencies
         run: npm audit --audit-level=high
+      # Only the lab's own logic: the emulated watches need a Windows computer and a gigabyte of images.
+      - name: Test the device lab
+        working-directory: device-lab
+        run: npm test && npm audit --audit-level=high
       # The CLI is installed globally, so there is no lock file for setup-node to cache by: npm's download cache is
       # kept under the CLI's version instead.
       - name: Cache the npm downloads
@@ -192,6 +196,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: English only
         run: python3 scripts/check-language.py
+      # Here because this job runs for every pull request and takes seconds.
+      - name: Test the merge gate
+        run: node --test scripts/merge-gate.test.mjs
 
   # Looks for passwords, tokens and keys in the whole history, not only in what the pull request changes. The made-up
   # values the tests use are allowed in .gitleaks.toml.

@@ -104,7 +104,7 @@ const fresh = () => { stubs.widgets.length = 0; stubs.calls.length = 0; stubs.sa
   const page = Object.assign(Object.create(opts), { state: structuredClone({ ...opts.state }) }); return page }
 const fire = async (ms) => { const due = timers.filter((t) => t.ms === ms); timers = timers.filter((t) => t.ms !== ms); due.forEach((t) => t.fn()); await flush() }
 const next = async () => { const t = timers.shift(); now = Math.max(now, t.at); t.fn(); await flush(); return t.ms }
-const status = () => stubs.widgets.find((w) => w.opts.y === 355).text
+const status = () => stubs.widgets.find((w) => w.opts.y === 325).text
 const qr = () => stubs.widgets.find((w) => w.type === 'QRCODE')
 const timerDelays = () => timers.map((t) => t.ms)
 
@@ -169,7 +169,7 @@ for (const code of ['expired_token', 'invalid_device_code']) {
 console.log('8. no code to start with')
 { const ph = scenario(); const page = fresh(); page.build()
   await ph.reply({ ok: false, noServer: true, error: 'server: Network down' })
-  ok(/unreachable/.test(status()) && JSON.stringify(timerDelays()) === '[4000]' && !qr(), 'the first failure is shown and retried after 4 s, with no QR -> ' + JSON.stringify(status()))
+  ok(/to the server/.test(status()) && JSON.stringify(timerDelays()) === '[4000]' && !qr(), 'the first failure is shown and retried after 4 s, with no QR -> ' + JSON.stringify(status()))
   await fire(4000); ok(ph.requests.length === 2 && ph.requests[1].type === 'pairStart', 'it asks for a code again')
   await ph.fail(new Error('Timed out')); await fire(4000); await ph.reply({ ok: true, ...CODES })
   ok(qr() && /BCDF-GHJK/.test(status()), 'once the phone answers, the code appears') }
@@ -182,19 +182,19 @@ console.log('8. no code to start with')
 
 console.log('8b. the two link problems are told apart, with what to do about each')
 { const ph = scenario(); const page = fresh(); page.build(); await ph.fail(new Error('Timed out in 15000ms.'))
-  ok(status() === 'Phone is not reachable\nRestart the\nZepp app', 'the phone does not answer (the request times out): restart Zepp -> ' + JSON.stringify(status()))
+  ok(status() === 'No connection\nto the phone. Restart\nthe Zepp app', 'the phone does not answer (the request times out): restart Zepp -> ' + JSON.stringify(status()))
   await fire(4000); await ph.reply({ ok: false, noServer: true, error: 'server: no answer in 10 s' })
-  ok(status() === 'Server is unreachable\nCheck the internet\non the phone', 'the phone answers that it cannot reach the server: check the internet -> ' + JSON.stringify(status()))
+  ok(status() === 'No connection\nto the server. Check\nthe phone\'s internet', 'the phone answers that it cannot reach the server: check the internet -> ' + JSON.stringify(status()))
   await fire(4000); await ph.reply({ ok: false, code: 'invalid_request', error: 'x' })
   ok(status() === 'Could not get\na pairing code', 'any other refusal has neither piece of advice -> ' + JSON.stringify(status()))
   await fire(4000); await ph.reply({ ok: true, ...CODES })
   ok(qr() && /BCDF-GHJK/.test(status()), 'and when the phone is back, the code appears') }
 { const ph = scenario(); const page = fresh(); page.build()
   for (let i = 0; i < 6; i++) { await ph.fail(new Error('Timed out in 15000ms.')); if (timers.length) await fire(4000) }
-  ok(ph.requests.length === 6 && timers.length === 0 && status() === 'Phone is not reachable\nRestart the\nZepp app', 'giving up keeps the reason on the screen, so the person knows what to fix -> ' + JSON.stringify(status())) }
+  ok(ph.requests.length === 6 && timers.length === 0 && status() === 'No connection\nto the phone. Restart\nthe Zepp app', 'giving up keeps the reason on the screen, so the person knows what to fix -> ' + JSON.stringify(status())) }
 { const ph = scenario(); const page = fresh(); page.build()
   for (let i = 0; i < 6; i++) { await ph.reply({ ok: false, noServer: true, error: 'server: Network down' }); if (timers.length) await fire(4000) }
-  ok(timers.length === 0 && status() === 'Server is unreachable\nCheck the internet\non the phone', 'the same for a server that cannot be reached -> ' + JSON.stringify(status())) }
+  ok(timers.length === 0 && status() === 'No connection\nto the server. Check\nthe phone\'s internet', 'the same for a server that cannot be reached -> ' + JSON.stringify(status())) }
 
 console.log('9. leaving the screen')
 { const ph = scenario(); const page = fresh(); page.build(); await ph.reply({ ok: true, ...CODES }); page.onDestroy()

@@ -11,9 +11,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Speech recognition service (NVIDIA Parakeet TDT 0.6B v3, int8) fed through a queue in PostgreSQL, one recording at a time.
 - Telegram bot that sends each recording and its transcript to a linked chat, with a "Seen" button that deletes it from the chat after 5 seconds, during which an "Undo" button takes the press back.
 - Personal Server: the watch can send the audio to a server of the person's own instead of the PigeonDrop server (any server that follows the small upload contract in `docs/personal-server.md`; https only, a token is required). The address and token are entered in a form in the Zepp app, or on the pairing page's new *Personal server* tab, where they are encrypted in the browser with a key that only the watch has (it is in the QR code after the `#`) and relayed by the server from memory only. The watch never switches servers by itself.
-- English and Russian interface on the watch and on the pairing page.
+- Record and Stop buttons on the watch's screen, so that the app also works on watches without a shortcut key.
+- English and Russian interface on the watch, in the form in the Zepp app and on the pairing page.
+- Device lab (`device-lab/`): runs the app on emulated watches of seven models in both languages and writes a report with screenshots.
 - CI: tests, linting, vulnerability, secret and shell checks, image builds; deployment through Coolify.
 - Backups of the database and the recordings volume with a restore check (`tools/backup`).
+
+### Fixed
+- A recording that the watch could not make (no access to the microphone, for example) was shown as "Sent". The watch now says that nothing was recorded.
+- Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 
 ### Security
 - Hardening found by an audit before the first public release: write deadline of the archive download, supervision of background workers, bounds on password and audio size, token check before reading a request in the speech service, `Cache-Control: no-store` on the API, up-to-date toolchain and dependencies.

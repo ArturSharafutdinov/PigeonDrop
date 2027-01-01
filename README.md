@@ -44,7 +44,7 @@ flowchart LR
 
 The audio goes to **one** of the two, whichever the watch is set up for (**Settings → Connection** on the watch). The part inside the first box needs an account on a PigeonDrop server; the second needs nothing but a server of yours that accepts the upload.
 
-1. A press of the watch's shortcut button records a voice note (up to 60 s). The file is kept in a queue on the watch until the server confirms it.
+1. The Record button on the screen, or the watch's shortcut button, records a voice note (up to 60 s). The file is kept in a queue on the watch until the server confirms it.
 2. The watch sends it to the phone over Bluetooth in numbered 15 KB chunks, one at a time, each acknowledged; the phone's Side Service wraps the audio into a standard Ogg/Opus file (no re-encoding) and uploads it: with the watch's device token to the PigeonDrop server, or, if the watch is set up for a Personal Server, with the token you made for it to your own server.
 3. The PigeonDrop server stores the recording under its owner's account, converts it for playback, and queues it for speech recognition and for Telegram.
 4. The recognizer turns it into text, one recording at a time. The bot sends the voice message with its transcript to the linked chat.
@@ -75,9 +75,10 @@ Recordings that have not been sent yet wait on the watch and go to whichever ser
 | Watch | Status |
 |---|---|
 | Amazfit Active 2 (Round) | Supported. The app is developed and tried on this watch (a round 466×466 display). |
+| Other round watches with Zepp OS API level 4.0 or newer (Balance 2, T-Rex 3, Active Max and others) | Not tried. The package is built for them, and the Record button on the screen is there for those that have no shortcut key. |
 | Amazfit Active 2 NFC (Round) | Expected to work, not tried. Zepp's device list gives it the same display and API level, and the app does not use the NFC chip. It has its own device identifiers, so choose it as the target when installing with `zeus preview`. |
 
-Nothing else has been tried. The package targets round screens with a design width of 480 (`platforms` in [`app.json`](PigeonDrop/app.json)) and needs Zepp OS API level 4.0 or newer. The layout is made for a round display, so another round watch with Zepp OS 4.0 may accept it, but square screens (such as the Amazfit Active 2 Square) are not supported. If you try another watch, an issue with what happened is welcome.
+Nothing else has been tried. The package targets round screens with a design width of 480 (`platforms` in [`app.json`](PigeonDrop/app.json)) and needs Zepp OS API level 4.0 or newer. The layout is made for a round display; square screens (such as the Amazfit Active 2 Square) are not supported. If you try another watch, an issue with what happened is welcome.
 
 ## Engineering notes
 
@@ -134,6 +135,7 @@ The phone reaches your server over the internet, so for a real watch the server 
 | What | How |
 |---|---|
 | Backend | `cd backend && make check` (gofmt, vet, tests with the race detector against a real PostgreSQL, generated code up to date), `make lint`, `make vuln`; the pairing page's script is tried with Node by the same `go test` |
+| Watch app on emulated watches | `cd device-lab && npm ci && npm run setup && npm run lab` (Windows, 1.1 GB of downloads; see [docs/device-lab.md](docs/device-lab.md)) |
 | Watch app | `cd PigeonDrop && npm test` (the real source on stubs of the Zepp OS modules; more than 800 checks) |
 | Speech service | `cd stt && python3 -m unittest discover -s tests -t .` (fake model); `stt/smoke-synthetic.sh` tries the real image |
 | CI | every pull request runs the checks of the parts it touches, plus golangci-lint, govulncheck, `npm audit`, shellcheck and gitleaks; a push to `main` deploys |
@@ -143,6 +145,7 @@ The phone reaches your server over the internet, so for a real watch the server 
 **Tried on real hardware** (an Amazfit Active 2 (Round), an iPhone, a production server, the real Telegram): recording, queued upload over Bluetooth, pairing by QR code, playback, transcription, and delivery to Telegram.
 
 **Not tried, or not measured:**
+- The Record and Stop buttons on the screen, and the app on any watch other than the Active 2 (Round).
 - The English interface and the new language handling on a watch (the Russian texts are unchanged; the English lines are fitted by rule, not by eye).
 - The storage warning page and its vibration on the round display.
 - Personal Server on real devices: the form in the Zepp app, the hand-over through the pairing page (including the watch's cryptography, whether the QR code with the extra key scans from the round display, and whether phone scanners keep the part after the `#`), and the new screens. The page was tried in a browser against a server on a computer, and the encrypted result was opened with a separate implementation of the watch's side; nothing was tried on a watch.
@@ -179,6 +182,9 @@ tools/        backup and restore check for the production data
 - [Architecture](docs/architecture.md): the data flow, one module at a time, and why it is built this way
 - [HTTP API](docs/api.md) and [`openapi.yaml`](backend/api/openapi.yaml)
 - [Personal Server](docs/personal-server.md): sending the recordings to a server of your own, and what such a server must do
+- [Development cycle](docs/development-cycle.md): who builds, tests and merges, and when a person is asked
+- [Device lab](docs/device-lab.md): testing the watch app on emulated watches, and the report it writes
+- [Publishing in the Zepp store](docs/publishing.md): the process, the requirements and what is still missing
 - [Deployment](docs/deployment.md) and [CI/CD](docs/ci-cd.md)
 - [Decision records](docs/adr/): the choices behind the design (stack, queues, formats, pairing)
 - [Research](docs/research/): the speech model comparison and its benchmark harness

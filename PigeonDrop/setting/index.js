@@ -3,9 +3,10 @@
 // `settingsStorage`; nothing is sent anywhere from here. The watch asks the phone for them when the person presses
 // Settings > Connection > Personal Server (app-side/serverConfig.js) and asks the person to confirm them on its screen.
 //
-// The text is English only for now: how this screen could follow the language of the phone or the watch has not been
-// looked into. The checks of the typed values are in ./problems.js.
+// The texts are in ./i18n/*.po, the way the official samples translate a Settings App. Whose language it follows, the
+// phone's or the watch's, is not documented and has not been tried. The checks of the typed values are in ./problems.js.
 
+import { gettext } from 'i18n'
 import { addressProblem, tokenProblem, isReady } from './problems'
 
 const HINT = { fontSize: '13px', color: '#666666', marginBottom: '14px' }
@@ -18,30 +19,24 @@ AppSettingsPage({
     const token = read('serverToken')
 
     const children = [
-      Text({ bold: true, style: { fontSize: '20px', marginBottom: '8px' } }, 'Personal Server'),
-      Text(
-        { paragraph: true, style: HINT },
-        'Send your recordings to a server you run yourself instead of PigeonDrop. Enter its address and an access token. ' +
-          'Use a token made just for the watch, one that can only add recordings and can be revoked.',
-      ),
-      TextInput({ label: 'Server address', placeholder: 'https://my-server.example', settingsKey: 'serverUrl' }),
+      Text({ bold: true, style: { fontSize: '20px', marginBottom: '8px' } }, gettext('title')),
+      Text({ paragraph: true, style: HINT }, gettext('intro')),
+      TextInput({ label: gettext('address_label'), placeholder: 'https://my-server.example', settingsKey: 'serverUrl' }),
     ]
     const addressText = addressProblem(address)
-    if (addressText) children.push(Text({ paragraph: true, style: PROBLEM }, addressText))
+    if (addressText) children.push(Text({ paragraph: true, style: PROBLEM }, gettext(addressText)))
 
     children.push(
-      TextInput({ label: 'Access token', settingsKey: 'serverToken' }),
-      Text({ paragraph: true, style: HINT }, 'The token is shown while you type it. It stays in the Zepp app on this phone until the watch asks for it.'),
+      TextInput({ label: gettext('token_label'), settingsKey: 'serverToken' }),
+      Text({ paragraph: true, style: HINT }, gettext('token_hint')),
     )
     const tokenText = tokenProblem(token)
-    if (tokenText) children.push(Text({ paragraph: true, style: PROBLEM }, tokenText))
+    if (tokenText) children.push(Text({ paragraph: true, style: PROBLEM }, gettext(tokenText)))
 
     children.push(
       Text(
         { paragraph: true, style: { fontSize: '14px', marginTop: '8px' } },
-        isReady(address, token)
-          ? 'Done here. Now on the watch open Settings, Connection, Personal Server and confirm the address.'
-          : 'When both fields are filled in, open Settings, Connection, Personal Server on the watch.',
+        gettext(isReady(address, token) ? 'ready' : 'not_ready'),
       ),
     )
 

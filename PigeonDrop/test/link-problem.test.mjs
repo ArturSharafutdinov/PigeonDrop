@@ -11,7 +11,8 @@ const phone = L.problemText(L.PHONE), server = L.problemText(L.SERVER)
 ok(typeof phone === 'string' && typeof server === 'string' && phone !== server, 'two different texts')
 ok(/Restart/.test(phone) && /Zepp/.test(phone), 'the phone not answering: restart the Zepp app -> ' + JSON.stringify(phone))
 ok(/internet/.test(server) && !/Zepp/.test(server), 'the phone not reaching the server: check the internet, nothing about Zepp -> ' + JSON.stringify(server))
-ok(/Phone/.test(phone.split('\n')[0]) && /Server/.test(server.split('\n')[0]), 'the first line names what is not reachable')
+ok(/phone/.test(phone.split('.')[0]) && /server/.test(server.split('.')[0]), 'the first sentence names what is not reachable')
+ok([phone, server].every((text) => text.split('\n')[0].length <= 13), 'the first line is short: on the main page it is the highest one, where the round display is narrow')
 
 console.log('2. they fit the status label on the round display')
 // The status labels are 28 px text on a 480 px wide label; the longest line the app already shows is 20 characters.

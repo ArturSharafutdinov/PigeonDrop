@@ -138,7 +138,10 @@ console.log('7. empty file is discarded; the rest still goes out; ordering is ol
   ok(!files().includes('voice_30.opus'), 'zero-byte recording removed')
   const order = w.requests.map((r) => r.file); const grouped = order.join().replace(/(voice_\d+\.opus)(,\1)+/g, '$1')
   ok(grouped === 'voice_31.opus,voice_32.opus', 'oldest first, all chunks of one before the next -> ' + grouped)
-  ok(w.maxInflight === 1 && w.states.at(-1).state === 'done', 'strictly sequential; sweep ends done') }
+  ok(w.maxInflight === 1 && w.states.at(-1).state === 'done', 'strictly sequential; sweep ends done')
+  ok(w.states.at(-1).nothing === false, 'something was sent')
+  const only = await world(); addRecording(only, 'voice_33.opus', 0); only.Q.retryPendingUploads(); await finished(only)
+  ok(only.states.at(-1).state === 'done' && only.states.at(-1).nothing === true, 'only empty files: the sweep says that nothing was sent -> ' + JSON.stringify(only.states.at(-1))) }
 
 console.log('8. a recording finished DURING a sweep is picked up right after')
 { const w = await world(); addRecording(w, 'voice_40.opus', 40000); let added = false

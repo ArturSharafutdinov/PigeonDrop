@@ -52,10 +52,12 @@ Page({
     userCode: null, // the short code of this pairing, which an envelope is bound to
   },
 
+  // The code sits a little above the middle: the texts under it are longer than the title and need the width, which the
+  // round display has less of the lower they go.
   build() {
     this.state.headerText = createWidget(widget.TEXT, {
       x: px(0),
-      y: px(40),
+      y: px(20),
       w: px(480),
       h: px(70),
       text: t('pair.title'),
@@ -70,7 +72,7 @@ Page({
     // draw no clippable box, unlike BUTTON).
     this.state.statusText = createWidget(widget.TEXT, {
       x: px(0),
-      y: px(355),
+      y: px(325),
       w: px(480),
       h: px(110),
       text: t('pair.connecting'),
@@ -183,14 +185,14 @@ Page({
     this.state.qr = createWidget(widget.QRCODE, {
       content,
       x: px(150),
-      y: px(150),
+      y: px(120),
       w: px(180),
       h: px(180),
       // bg_* isn't optional in practice - leaving it unset made the widget's background render far
       // larger than the QR itself and bleed past the bezel. Keeping the quiet zone centered along
       // with the code.
       bg_x: px(135),
-      bg_y: px(135),
+      bg_y: px(105),
       bg_w: px(210),
       bg_h: px(210),
       bg_radius: px(12),

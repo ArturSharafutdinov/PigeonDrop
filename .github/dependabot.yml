@@ -14,7 +14,7 @@ updates:
         versions: [">=1.2.0"]
 
   - package-ecosystem: npm
-    directory: /PigeonDrop
+    directories: ["/PigeonDrop", "/device-lab"]
     schedule: { interval: weekly }
 
   - package-ecosystem: pip

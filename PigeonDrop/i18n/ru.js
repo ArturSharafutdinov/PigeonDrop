@@ -2,18 +2,21 @@
 // Lines are broken by hand to fit the round 480 px display at the size each text is shown in.
 export default {
   // Main page (page/index.js)
+  'main.record': 'Записать',
+  'main.stop': 'Стоп',
   'main.settings': 'Настройки',
-  'main.list': 'Список записей',
+  'main.list': 'Записи',
   'main.cancel': 'Отмена',
-  'main.idle': 'Клик — записать\nДолгое нажатие —\nвоспроизвести последнюю',
+  'main.idle': 'Нажмите «Записать»\nили кнопку быстрого\nзапуска, если она есть',
   'main.start_failed': 'Не удалось начать\nзапись',
   'main.sending_wait': 'Отправка...\nВ очереди: {pending}',
-  'main.saved_unpaired': 'Записано. Часы не\nпривязаны: Настройки\n→ Подключение',
+  'main.saved_unpaired': 'Сохранено на часах.\nОтправка: Настройки\n→ Подключение',
   'main.limit_reached': 'Лимит записи\nдостигнут',
   'main.sent': 'Отправлено',
-  'main.cancelled': 'Запись отменена',
+  'main.nothing_recorded': 'Ничего не записано.\nПопробуйте ещё раз',
+  'main.cancelled': 'Отменено',
   'main.cancel_failed': 'Не удалось отменить:\nзапись сохранена и\nбудет отправлена',
-  'main.recording': 'Идёт запись\n{elapsed}\nНажмите ещё раз,\nчтобы остановить',
+  'main.recording': 'Идёт запись\n{elapsed}',
   'main.connecting': 'Связь с телефоном...\nВ очереди: {pending}',
   'main.sending': 'Отправка {index} из {count}\nчасть {chunk} из {total}',
   'main.queued': 'В очереди: {pending}',
@@ -95,7 +98,7 @@ export default {
   'list.empty': 'Нет сохранённых\nзаписей',
 
   // Problems on the way to the server (utils/linkProblem.js)
-  'link.phone': 'Нет связи с телефоном\nПерезапустите\nприложение Zepp',
-  'link.server': 'Нет связи с сервером\nПроверьте интернет\nна телефоне',
+  'link.phone': 'Нет связи с\nтелефоном. Запустите\nZepp заново',
+  'link.server': 'Нет связи с\nсервером. Проверьте\nинтернет телефона',
   'link.rate_limited': 'Слишком много загрузок.\nПовторите позже',
 }

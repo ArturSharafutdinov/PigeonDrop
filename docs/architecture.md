@@ -46,7 +46,7 @@ sequenceDiagram
     S->>G: voice message with the transcript
 ```
 
-1. **Record.** The hardware shortcut button starts and stops a recording (`page/index.js`); a long press plays the last one. The file is kept on the watch as `voice_messages/voice_<time>.opus`.
+1. **Record.** The Record and Stop buttons on the screen, or the hardware shortcut button, start and stop a recording (`page/index.js`); a long press of the shortcut button plays the last one. Watches with four or five keys have no shortcut key. The file is kept on the watch as `voice_messages/voice_<time>.opus`.
 2. **Queue.** The recording joins a persistent queue on the watch (`utils/uploadQueue.js`, section 3). It stays there until the server confirms it.
 3. **Send over Bluetooth.** The watch sends it to the phone through the vendored `MessageBuilder` channel in numbered chunks of 15 KB, **one `request()` at a time, waiting for the reply to each** (section 6 explains why). Every chunk carries the watch's device token.
 4. **Relay.** The phone's Side Service (`app-side/`) collects the chunks in memory. When the last one arrives it wraps the recording into a standard Ogg/Opus file (`utils/oggOpus.js`, packets are not re-encoded) and `fetch()`es it to `SERVER_URL/v1/messages` with `Authorization: Bearer <device token>`. The phone keeps no token and no state of its own. (A watch the person has set up for a server of their own puts that server's `serverUrl` in every chunk, and the phone posts there instead; see "A server of the person's own" below.)
@@ -144,8 +144,8 @@ If the watch is out of Bluetooth range, or the phone has no internet, a recordin
 
 A missing reply looks the same from the watch whether the Zepp app on the phone is stuck or the phone has no internet, but the cures differ, so the screen tells them apart (`utils/linkProblem.js`):
 
-- Before each sweep the watch pings the phone (10 s, one retry). Any reply, even an error, means the phone is there. Silence ends the sweep with *"Phone is not reachable. Restart the Zepp app"* after about 20 s.
-- If the phone is there but cannot reach the server (no internet, no answer in time, a 502/503/504 from the proxy), it answers `noServer: true` itself, and the screen says *"Server is unreachable. Check the internet on the phone"*.
+- Before each sweep the watch pings the phone (10 s, one retry). Any reply, even an error, means the phone is there. Silence ends the sweep with *"No connection to the phone. Restart the Zepp app"* after about 20 s.
+- If the phone is there but cannot reach the server (no internet, no answer in time, a 502/503/504 from the proxy), it answers `noServer: true` itself, and the screen says *"No connection to the server. Check the phone's internet"*.
 - This works only because the phone gives its own calls a deadline (30 s for an upload, 10 s for pairing) that is always shorter than the watch's wait (60 s for the last chunk, 15 s for pairing, 30 s for other chunks). Keep that order when changing either. Without the deadline a hung request could not be told from a dead Side Service, and the watch sat for three minutes on "Sending" with no reason.
 - Settings has a "Check connection" button: the phone calls `GET /healthz`, then an empty `POST /v1/messages` with the token (400 means accepted, nothing stored), and the status line says in a few words which step broke.
 
@@ -156,10 +156,10 @@ A missing reply looks the same from the watch whether the Zepp app on the phone 
 | File | Role |
 |---|---|
 | `app.json`, `app.js` | Manifest (microphone permission, round target with design width 480, pages) and the app entry: one BLE connection (`MessageBuilder`) for the life of the app, plus the reconnect trigger. |
-| `page/index.js` | Main screen. Click: start/stop. Long press: play the last recording. While recording it shows a stopwatch and a **Cancel** button in place of the two navigation buttons (a third button does not fit the round screen); Cancel stops and deletes the file at once, and the file stays "being written" for the queue until it is gone. |
+| `page/index.js` | Main screen with **Record**, Settings and Recordings. Shortcut button: click to start/stop, long press to play the last recording. While recording it shows a stopwatch with **Stop** and **Cancel** in place of the other buttons; Cancel stops and deletes the file at once, and the file stays "being written" for the queue until it is gone. |
 | `page/list.js`, `page/settings.js`, `page/storage.js`, `page/pair.js` | Recordings list, settings (connection, check connection, clear memory with a two-step confirmation), the storage warning, and pairing with the QR code. |
 | `page/connection.js`, `page/server.js` | Where the recordings go: the menu (pair via QR code, take a Personal Server from the phone, go back to PigeonDrop) and the confirmation that shows the host and the number of waiting recordings before anything is saved. The menu leaves by `replace`, so the page the person comes back to is built afresh. |
-| `setting/` | The Settings App: the form in the Zepp app for the address and token of a Personal Server (`index.js`, built from the Zepp app's own widgets; `problems.js`, the checks of what was typed, tested outside the app). English only. |
+| `setting/` | The Settings App: the form in the Zepp app for the address and token of a Personal Server (`index.js`, built from the Zepp app's own widgets; `problems.js`, the checks of what was typed, tested outside the app; `i18n/*.po`, its texts in English and Russian). |
 | `utils/uploadQueue.js` | The queue (section 3). |
 | `utils/recordings.js`, `utils/storageState.js` | File naming and listing; the last storage state the server reported. Corrupt files mean "not paired" / "no warning", never a crash. |
 | `utils/relayCrypto.js` | The watch's half of the pairing page's "Personal server" tab: the secret for the QR code, opening the envelope (tag first), and the watch checking its own crypto. The page's half is not here; the test vector is `PigeonDrop/test/fixtures/relay-envelope-vector.json`. |
@@ -225,7 +225,7 @@ Two other answers to an upload matter: `413` (recording too large: skipped like 
 
 **You cannot see Side Service logs.** The Zepp app's log screen shows the watch's logs, not the phone's. The phone therefore reports everything as a reply to the watch, which is the only way to observe it.
 
-**The microphone permission** (`device:os.mic`) is documented nowhere; it was found by the runtime error `Permission Denied device:os.mic`.
+**The microphone permission** (`device:os.mic`) was found by the runtime error `Permission Denied device:os.mic`; the documentation has named it since.
 
 More of these, each with how it was found, are in [`.claude/skills/zeppos/references/gotchas.md`](../.claude/skills/zeppos/references/gotchas.md).
 
@@ -307,6 +307,8 @@ stateDiagram-v2
 ## 9. What is verified and what is not
 
 **Tried on a real watch, phone, server and Telegram:** recording, queued chunked upload, pairing by QR code, playback, transcription and delivery.
+
+**Tried on emulated watches** (seven models with Zepp's system software, both languages; [`device-lab.md`](device-lab.md)): every page, pairing with an account, recording to delivery with the lab's own recorder, the queue without a phone, without a server and after a restart, a revoked pairing, the storage warning.
 
 **Not verified on hardware:**
 

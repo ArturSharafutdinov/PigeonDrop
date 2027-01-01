@@ -2,6 +2,7 @@
 // and the screens say the right words in English and in Russian. (The other tests run the screens in English.)
 
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import * as settingsStub from './stubs/settings.mjs'
 import * as mainStubs from './stubs/main-page.mjs'
 import * as settingsPageStubs from './stubs/settings-page.mjs'
@@ -60,26 +61,26 @@ console.log('3. the main page in English')
   mainStubs.texts.length = 0; mainStubs.created.length = 0
   page.build()
   const labels = mainStubs.created.filter((w) => w.type === 'BUTTON').map((w) => w.text)
-  ok(labels.join() === 'Settings,Recordings,Cancel', 'the buttons -> ' + labels.join())
+  ok(labels.join() === 'Record,Settings,Recordings,Stop,Cancel', 'the buttons -> ' + labels.join())
   const last = () => mainStubs.texts[mainStubs.texts.length - 1]
   const state = (s) => { page.showUploadState(s); return last() }
-  ok(page.idleText() === 'Click to record\nLong press to play\nthe last one', 'idle text')
+  ok(page.idleText() === 'Tap Record or use\nthe shortcut button,\nif the watch has one', 'idle text')
   ok(state({ state: 'connecting', pending: 2 }) === 'Connecting to phone...\nQueued: 2', 'connecting')
   ok(state({ state: 'sending', index: 2, count: 3, chunk: 4, total: 11 }) === 'Sending 2 of 3\npart 4 of 11', 'sending')
   ok(state({ state: 'done', pending: 2 }) === 'Queued: 2', 'done with a queue left')
   ok(state({ state: 'done', pending: 0 }) === 'Sent\n\n' + page.idleText(), 'done')
-  ok(state({ state: 'error', kind: 'phone', message: 'x', pending: 3 }) === 'Phone is not reachable\nRestart the\nZepp app\nQueued: 3', 'the phone does not answer')
-  ok(state({ state: 'error', kind: 'server', message: 'server: no answer in 30 s', pending: 1 }) === 'Server is unreachable\nCheck the internet\non the phone\n(no answer in 30 s)\nQueued: 1', 'the phone cannot reach the server')
+  ok(state({ state: 'error', kind: 'phone', message: 'x', pending: 3 }) === 'No connection\nto the phone. Restart\nthe Zepp app\nQueued: 3', 'the phone does not answer')
+  ok(state({ state: 'error', kind: 'server', message: 'server: no answer in 30 s', pending: 1 }) === 'No connection\nto the server. Check\nthe phone\'s internet\n(no answer in 30 s)\nQueued: 1', 'the phone cannot reach the server')
   ok(state({ state: 'error', message: 'cannot open file', pending: 1 }) === 'Could not send\ncannot open file\nQueued: 1', 'any other failure shows its reason')
   ok(state({ state: 'unpaired', pending: 2, revoked: false }) === 'Watch is not paired\nSettings →\nConnection\nQueued: 2', 'not paired')
   ok(state({ state: 'unpaired', pending: 2, revoked: true }) === 'Pairing was revoked\nSettings →\nConnection\nQueued: 2', 'pairing revoked')
   setLanguage(RUSSIAN)
   page.build()
-  const ruLabels = mainStubs.created.filter((w) => w.type === 'BUTTON').slice(-3).map((w) => w.text)
-  ok(ruLabels.join() === 'Настройки,Список записей,Отмена', 'the buttons in Russian -> ' + ruLabels.join())
-  ok(page.idleText() === 'Клик — записать\nДолгое нажатие —\nвоспроизвести последнюю', 'idle text in Russian')
+  const ruLabels = mainStubs.created.filter((w) => w.type === 'BUTTON').slice(-5).map((w) => w.text)
+  ok(ruLabels.join() === 'Записать,Настройки,Записи,Стоп,Отмена', 'the buttons in Russian -> ' + ruLabels.join())
+  ok(page.idleText() === 'Нажмите «Записать»\nили кнопку быстрого\nзапуска, если она есть', 'idle text in Russian')
   ok(state({ state: 'sending', index: 2, count: 3, chunk: 4, total: 11 }) === 'Отправка 2 из 3\nчасть 4 из 11', 'sending in Russian')
-  ok(state({ state: 'error', kind: 'phone', message: 'x', pending: 3 }) === 'Нет связи с телефоном\nПерезапустите\nприложение Zepp\nВ очереди: 3', 'the phone does not answer, in Russian')
+  ok(state({ state: 'error', kind: 'phone', message: 'x', pending: 3 }) === 'Нет связи с\nтелефоном. Запустите\nZepp заново\nВ очереди: 3', 'the phone does not answer, in Russian')
   setLanguage(GERMAN)
   mainStubs.texts.length = 0; mainStubs.created.length = 0; page.build()
   ok(state({ state: 'connecting', pending: 1 }) === 'Connecting to phone...\nQueued: 1', 'a watch in German gets English')
@@ -116,8 +117,8 @@ console.log('4. settings and pairing in English')
   page.build()
   ok(pairStubs.widgets[0].text === 'Pair the watch' && pairStubs.widgets[1].text === 'Connecting to phone\nand server...', 'the title and the first status')
   ok(page.failureText({ code: 'too_many_attempts' }) === 'Too many attempts.\nPlease wait', 'too many attempts')
-  ok(page.failureText({ noPhone: true }).startsWith('Phone is not reachable'), 'the phone does not answer')
-  ok(page.failureText({ noServer: true }).startsWith('Server is unreachable'), 'the phone cannot reach the server')
+  ok(page.failureText({ noPhone: true }).startsWith('No connection\nto the phone'), 'the phone does not answer')
+  ok(page.failureText({ noServer: true }).startsWith('No connection\nto the server'), 'the phone cannot reach the server')
   ok(page.failureText({}) === 'Could not get\na pairing code', 'anything else')
   ok(t('pair.relay_failed') === 'Could not accept\nthe settings.\nOpen this screen\nand start again' && t('pair.expired') === 'Code expired.\nOpen "Pair via QR\ncode" again', 'the texts of the Personal server settings failing and of the code running out')
   setLanguage(RUSSIAN)
@@ -168,7 +169,7 @@ console.log('5b. the connection and confirmation screens, in English and in Russ
 console.log('6. the source has no text of its own left')
 { // Every string a person reads comes from the tables: no Cyrillic letters in the code of the pages and utilities outside comments.
   const files = ['page/index.js', 'page/list.js', 'page/pair.js', 'page/settings.js', 'page/storage.js', 'page/connection.js', 'page/server.js', 'utils/linkProblem.js', 'utils/uploadQueue.js']
-  const root = new URL('..', import.meta.url).pathname
+  const root = fileURLToPath(new URL('..', import.meta.url))
   for (const f of files) {
     const code = fs.readFileSync(root + f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/.*$/, ''))
     ok(!code.some((l) => CYRILLIC.test(l)), f + ' has no Cyrillic string left') } }
