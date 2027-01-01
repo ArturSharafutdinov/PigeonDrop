@@ -20,28 +20,42 @@ const WATCH = /^(PigeonDrop|zepp-link|device-lab)\/(?!test\/|.*\.md$)/
 const WATCH_PATHS = ['PigeonDrop', 'zepp-link', 'device-lab', ':(exclude)*.md', ':(exclude)*/test/*']
 // Statements of a migration that only add. Everything else is for a person: a list of the dangerous ones always misses
 // some way to write them. A deployment applies migrations at once.
-const ONLY_ADDS = /^(CREATE\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE|SEQUENCE|EXTENSION)|COMMENT\s+ON|ALTER\s+TABLE|DROP\s+INDEX)\b/i
-// Inside an ALTER TABLE these lose nothing that is stored; any other DROP and any change of a type may.
-const HARMLESS_DROPS = /\bDROP\s+(CONSTRAINT|NOT\s+NULL|DEFAULT)\b/gi
-const CHANGES_DATA = /\b(DROP|TYPE|USING|TRUNCATE|UPDATE\s+(?!CASCADE|RESTRICT|NO\s+ACTION|SET\s+(NULL|DEFAULT))|DELETE\s+FROM)\b/i
+const ONLY_ADDS = /^(CREATE\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE|SEQUENCE|EXTENSION)|COMMENT\s+ON|DROP\s+INDEX)\b/i
+const ALTER_TABLE = /^ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(ONLY\s+)?[\w."]+\s+/i
+// The same for the actions of an ALTER TABLE.
+const HARMLESS_ACTION = /^(ADD\b|DROP\s+CONSTRAINT\b|VALIDATE\s+CONSTRAINT\b|ALTER\s+(COLUMN\s+)?[\w"]+\s+(SET|DROP)\s+(NOT\s+NULL|DEFAULT)\b)/i
 
 // Files that guard the project. A change here is legitimate most of the time, so the agent has to read it.
 const GUARDS = /^(\.github\/|\.claude\/|scripts\/|CLAUDE\.md$|docs\/development-cycle\.md$|backend\/internal\/(auth|config)|backend\/migrations\/|backend\/Dockerfile$)/
 
-// The part of a migration that a deployment runs: up to the "Down" section, without comments and the text of strings.
+// The part of a migration that a deployment runs: up to the "Down" section, without comments and the text in quotes.
 // A file that goes up again after its "Down" section is taken whole.
 export const upPart = (sql) => {
   const parts = sql.split(/^--\s*\+goose\s+Down\b/m)
   const up = parts.length === 2 && !/\+goose\s+Up\b/i.test(parts[1]) ? parts[0] : sql
-  return up.replace(/'(?:[^']|'')*'|--.*$/gm, (found) => (found.startsWith('--') ? '' : "''"))
+  return up.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\r\n]*/g, (found) => (found.startsWith('--') ? '' : found[0] + found[0]))
 }
 
-export const mayLoseData = (sql) =>
-  upPart(sql)
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter(Boolean)
-    .some((s) => !ONLY_ADDS.test(s) || (/^ALTER/i.test(s) && CHANGES_DATA.test(s.replace(HARMLESS_DROPS, ''))) || (/^CREATE\s+TABLE/i.test(s) && /\bDELETE\s+FROM\b|\bUPDATE\s+\S+\s+SET\b/i.test(s)))
+// Quoting that upPart does not understand, so what follows it may be hidden: E'...', $$...$$, /* ... */, an open quote.
+const unreadable = (up) => /\/\*|\$|\bE''/i.test(up) || /['"]/.test(up.replace(/''|""/g, ''))
+
+const withoutParentheses = (s) => {
+  const shorter = s.replace(/\([^()]*\)/g, ' ')
+  return shorter === s ? s : withoutParentheses(shorter)
+}
+
+function onlyAdds(statement) {
+  const s = withoutParentheses(statement)
+  if (ALTER_TABLE.test(s)) return s.replace(ALTER_TABLE, '').split(',').every((action) => HARMLESS_ACTION.test(action.trim()))
+  // CREATE TABLE ... AS runs a query, and a query can delete.
+  return ONLY_ADDS.test(s) && !(/^CREATE\s+TABLE/i.test(s) && /\bAS\b/i.test(s))
+}
+
+export function mayLoseData(sql) {
+  const up = upPart(sql)
+  const statements = up.split(';').map((s) => s.trim()).filter(Boolean)
+  return unreadable(up) || !statements.every(onlyAdds)
+}
 
 // facts: { pr (gh pr view), hasMain, files: [path], migrations: [{ file, sql }], lab: a passing report for this code or null }
 export function judge({ pr, hasMain, files, migrations, lab }) {
