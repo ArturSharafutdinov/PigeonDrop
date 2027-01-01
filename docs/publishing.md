@@ -23,17 +23,36 @@ Free apps can be published by an individual anywhere. The store's own paid chann
 | No blank screens, nothing unfinished | Recording and playing work without an account. Sending needs an account, and accounts are by invitation until `REGISTRATION=open` is set, which waits for the operator to switch on encryption and email: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md) |
 | Watch icon: a full circle with a transparent margin | Done: 248 × 248 px, a 240 px circle; `zeus` scales it to 124 px |
 | Store icon: 240 × 240 px PNG, a circle, transparent outside | Done: [`store/icon-240.png`](store/icon-240.png) |
-| Screenshots: 360 × 360 px PNG of the real interface, transparent outside the circle, three or more, in the language of the listing | **To do**, in English and Russian, from the simulator or a watch |
-| Name, short and full description in each language, with a working support email | **To do**, once what a new user gets is settled |
-| Privacy statement: what is collected, how it is used, who gets it | **To do**, after ADR 0010 |
+| Screenshots: 360 × 360 px PNG of the real interface, transparent outside the circle, three or more, in the language of the listing | Done for the current version: four in English and four in Russian in [`store/screenshots/`](store/screenshots), from the Active 2 (Round) in the device lab. To be made again for the version that is submitted |
+| Name, short and full description in each language, with a working support email | Written: [English](store/listing.en.md), [Russian](store/listing.ru.md). **The support email is missing** |
+| Privacy statement: what is collected, how it is used, who gets it | Written from the code: [English](store/privacy.en.md), [Russian](store/privacy.ru.md). **The operator's details are missing**, and it has not been checked by a lawyer |
 | Only the needed permissions | Done: the microphone only |
 | No secrets in the package, HTTPS only | Done. The package does contain `SERVER_URL`, which is public by nature |
-| External AI or model services are named | **To do** in the description: speech recognition runs on the PigeonDrop server (NVIDIA Parakeet TDT v3, CC BY 4.0, which must be credited) |
+| External AI or model services are named | Done in the description: recognition runs on the PigeonDrop server, with the model credited |
 
 Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/zeppos-skills`](https://github.com/zepp-health/zeppos-skills). It has not been run.
 
+## The listing and the privacy statement
+
+The texts in `docs/store/` have blanks for what only the operator knows: `{{SUPPORT_EMAIL}}`, `{{OPERATOR}}`, `{{HOSTING}}`, `{{SERVER_COUNTRY}}`, `{{MAIL_SERVICE}}`, `{{BACKUP_PLACE}}`, `{{LOG_RETENTION}}` (how long Docker keeps the server's log), `{{DATE}}`. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
+
+They promise things that are true only when the server is set up for them. Before they are published:
+
+- `ENCRYPTION_KEY` is set, what was stored before is encrypted too, and `pigeondrop encryption check` can read everything ([deployment.md](deployment.md), step 12).
+- The backups are kept for 30 days and older ones are pruned ([tools/backup](../tools/backup/README.md)).
+- Email works and `REGISTRATION=open` is set; otherwise nobody from the store can make an account.
+- The reverse proxy writes no access log, or the statement says that it keeps addresses, and for how long.
+- People can read the statement where they register. The `/pair` page does not show it yet.
+
+Screenshots are made from a complete run of the device lab on the version that is submitted:
+
+```bash
+node scripts/store-screenshots.mjs device-lab/out/<run>
+```
+
 ## Before submitting
 
+- Fill in the blanks in `docs/store/` and make the screenshots again.
 - Raise `version.name` and `version.code` in `app.json`, and `version` in `package.json`.
 - Build with the real `config.js` and check that `SERVER_URL` is the public server.
 - Decide about the intermediate products: by default the `.zab` carries them, and Zepp may then rebuild the app for new watches by itself. `zeus prune --ip` removes them, and then every new kind of watch needs an upload.
