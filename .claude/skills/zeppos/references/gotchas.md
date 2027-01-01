@@ -6,6 +6,8 @@ How to read this file. Each entry says **what happens**, **what to do**, and **w
   (`@zeppos/device-types` 4.0.0) while writing this file.
 - *device* - observed on a real watch (a round 480x480 device, Zepp OS 4.0) in the PigeonDrop project; not re-verified since.
   Treat these as strong leads, and re-test when the firmware or the API level changes.
+- *emulator* - seen on Zepp's system images (Zepp OS 4.0 and 5.0) in the emulator of the simulator 2.1.4, on 2027-01-01
+  (PigeonDrop's `docs/device-lab.md`). The system software is the real one; microphone, Bluetooth and power saving are not.
 
 Add new entries in the same form. If an entry turns out wrong, fix or remove it.
 
@@ -134,7 +136,14 @@ on, such as "which recording is being written", "is a sweep running" or "who lis
 "Initialize the app global data for use by all pages"). `globalData` lives as long as the app, a page's variables only as long
 as the page: give shared flags an expiry so that a page torn down mid-task cannot leave one set for the rest of the session.
 There is no `onShow`/`onHide` in the device-app `Page` life cycle (`onInit`, `build`, `onDestroy`), and the documentation does
-not say whether `back()` rebuilds the page underneath. *build output inspected, not tested on a watch; docs checked.*
+not say whether `back()` rebuilds the page underneath. It does: `push` destroys the page (`onDestroy` runs) and `back()` builds
+it anew, so only one page exists at a time. *build output inspected; docs checked; emulator.*
+
+## Recording
+
+**A recorder that cannot use the microphone may not say so.** `start()` and `stop()` return normally and no file is left: no
+exception, no event. Check that the file exists before telling the person that something was recorded. *emulator (it has no
+microphone); what a watch does when the permission is refused was not tried.*
 
 ## Types and tooling
 

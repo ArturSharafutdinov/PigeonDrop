@@ -14,3 +14,4 @@ One short record per decision that shaped the system: what was decided, why, and
 | [0008](0008-telegram-long-polling-and-delivery-queue.md) | The Telegram bot uses long polling and a delivery queue that waits for the transcript |
 | [0009](0009-openapi-first-and-sqlc.md) | The API is OpenAPI-first and the SQL is generated with sqlc |
 | [0010](0010-public-accounts-and-data-protection.md) | *Proposed:* accounts for everybody, and how their recordings are protected |
+| [0011](0011-device-lab-on-emulated-watches.md) | Every watch model is tested on an emulator, by scripts |

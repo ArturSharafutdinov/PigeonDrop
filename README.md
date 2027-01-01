@@ -135,6 +135,7 @@ The phone reaches your server over the internet, so for a real watch the server 
 | What | How |
 |---|---|
 | Backend | `cd backend && make check` (gofmt, vet, tests with the race detector against a real PostgreSQL, generated code up to date), `make lint`, `make vuln`; the pairing page's script is tried with Node by the same `go test` |
+| Watch app on emulated watches | `cd device-lab && npm ci && npm run setup && npm run lab` (Windows, 1.1 GB of downloads; see [docs/device-lab.md](docs/device-lab.md)) |
 | Watch app | `cd PigeonDrop && npm test` (the real source on stubs of the Zepp OS modules; more than 800 checks) |
 | Speech service | `cd stt && python3 -m unittest discover -s tests -t .` (fake model); `stt/smoke-synthetic.sh` tries the real image |
 | CI | every pull request runs the checks of the parts it touches, plus golangci-lint, govulncheck, `npm audit`, shellcheck and gitleaks; a push to `main` deploys |
@@ -181,6 +182,7 @@ tools/        backup and restore check for the production data
 - [Architecture](docs/architecture.md): the data flow, one module at a time, and why it is built this way
 - [HTTP API](docs/api.md) and [`openapi.yaml`](backend/api/openapi.yaml)
 - [Personal Server](docs/personal-server.md): sending the recordings to a server of your own, and what such a server must do
+- [Device lab](docs/device-lab.md): testing the watch app on emulated watches, and the report it writes
 - [Publishing in the Zepp store](docs/publishing.md): the process, the requirements and what is still missing
 - [Deployment](docs/deployment.md) and [CI/CD](docs/ci-cd.md)
 - [Decision records](docs/adr/): the choices behind the design (stack, queues, formats, pairing)

@@ -38,4 +38,4 @@ Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/
 - Build with the real `config.js` and check that `SERVER_URL` is the public server.
 - Decide about the intermediate products: by default the `.zab` carries them, and Zepp may then rebuild the app for new watches by itself. `zeus prune --ip` removes them, and then every new kind of watch needs an upload.
 - On a real watch, in both languages: record with the button on the screen and with the shortcut button, cancel, play, pair, send a 60 s recording, open every page, go back by swiping.
-- In the simulator: the same pages on a 480 px and a 466 px round watch, one of them without a shortcut key (the T-Rex 3, for example).
+- A complete run of the [device lab](device-lab.md) passes (exit status 0) before anybody tries the build on a watch: every page and the failure cases on seven models, 466 and 480 px, with and without a shortcut key, in both languages.

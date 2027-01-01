@@ -1,0 +1,141 @@
+{
+  "designWidth": 480,
+  "simulator": {
+    "win32-x64": {
+      "version": "2.1.4",
+      "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20261229/simulator_2.1.4_window_x64.exe",
+      "sha256": "a12286db477a2a6b2a8fb3ee54ad167a33daf619e34a19ca1396bbf1046f8f9b",
+      "size": 89211847,
+      "binary": "resources/firmware/qemu_win/qemu-system-arm.exe"
+    }
+  },
+  "models": [
+    {
+      "id": "active-2",
+      "name": "Amazfit Active 2 (Round)",
+      "screen": 466,
+      "keys": ["home", "shortcut"],
+      "system": "API_LEVEL 4.2",
+      "quick": true,
+      "deviceSources": [8913152, 8913153, 8913155, 8913159, 10092800, 10092801, 10092803, 10092807],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20251027/active2_os50_v110.zip",
+        "sha256": "5b1b977d61d65117ec613a61aec9400b447704e280839e12b5e9b4abdd408ebc",
+        "size": 170614576,
+        "folder": "active2_os50_v110"
+      }
+    },
+    {
+      "id": "trex-3",
+      "name": "Amazfit T-Rex 3",
+      "screen": 480,
+      "keys": ["up", "down", "select", "back"],
+      "system": "API_LEVEL 5.0",
+      "quick": true,
+      "deviceSources": [8716544, 8716545, 8716547],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20250408/trex3_os40_v102.zip",
+        "sha256": "97e4809d1457b1cf359f5935e8f7c7e349f9e86c0dd7979bd4ddd8f2042206cb",
+        "size": 137782416,
+        "folder": "trex3_os40_v102"
+      }
+    },
+    {
+      "id": "balance-2",
+      "name": "Amazfit Balance 2",
+      "screen": 480,
+      "keys": ["home", "shortcut"],
+      "system": "API_LEVEL 5.0",
+      "quick": true,
+      "deviceSources": [9568512, 9568513, 9568515],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20251031/balance2_os50_v110.zip",
+        "sha256": "1899c403a23873c50c95e6673b3995708e2ec639a754e81a80bb256ad3ca323d",
+        "size": 162686072,
+        "folder": "balance2_os50_v110"
+      }
+    },
+    {
+      "id": "trex-3-pro-44",
+      "name": "Amazfit T-Rex 3 Pro (44 mm)",
+      "screen": 466,
+      "keys": ["up", "down", "select", "back"],
+      "system": "API_LEVEL 5.0",
+      "quick": true,
+      "deviceSources": [10682624, 10682625, 10682627],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20251031/trex3pro44_os50_v100.zip",
+        "sha256": "60b34fd987da4201d59a5aaff1853d0a348abeb8ea9d220f459c614d07cc03e9",
+        "size": 170571009,
+        "folder": "trex3pro44_os50_v100"
+      }
+    },
+    {
+      "id": "trex-3-pro-48",
+      "name": "Amazfit T-Rex 3 Pro (48 mm)",
+      "screen": 480,
+      "keys": ["up", "down", "select", "back"],
+      "system": "API_LEVEL 5.0",
+      "quick": false,
+      "deviceSources": [10551552, 10551553, 10551555],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20251027/trex3pro_os50_v110.zip",
+        "sha256": "6320782e29650b88fc14b1db44242276513632072057db2260c9ec5a70af8714",
+        "size": 155070655,
+        "folder": "trex3pro_os50_v110"
+      }
+    },
+    {
+      "id": "active-max",
+      "name": "Amazfit Active Max",
+      "screen": 480,
+      "keys": ["home", "shortcut"],
+      "system": "API_LEVEL 5.0",
+      "quick": false,
+      "deviceSources": [10813697, 10813699],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20260401/activemax_os50_v100.zip",
+        "sha256": "a3e3a93a35d262590a3e3d8a8ea5af452199c05846b60bc1280d7185bc8794c3",
+        "size": 149448664,
+        "folder": "activemax_os50_v100"
+      }
+    },
+    {
+      "id": "trex-ultra-2",
+      "name": "Amazfit T-Rex Ultra 2",
+      "screen": 480,
+      "keys": ["up", "down", "select", "back"],
+      "system": "API_LEVEL 5.0",
+      "quick": false,
+      "deviceSources": [10879232, 10879233, 10879235],
+      "image": {
+        "url": "https://upload-cdn.zepp.com/zepp-applet-and-wechat-applet/20260401/t-rexultra2_os50_v100.zip",
+        "sha256": "500e654a05769a625a23342fc7a5a8d9b7fa98e188a2e370f9f93cd955ba1b28",
+        "size": 144079966,
+        "folder": "t-rexultra2_os50_v100"
+      }
+    }
+  ],
+  "withoutImage": [
+    {
+      "name": "Amazfit Active 3 Premium (466 px, 4 keys)",
+      "reason": "Zepp lists the image of the Active Max for it"
+    },
+    {
+      "name": "Amazfit Cheetah 2 Pro (466 px, 4 keys)",
+      "reason": "no image from Zepp"
+    },
+    {
+      "name": "Amazfit Cheetah 2 Ultra (480 px, 4 keys)",
+      "reason": "no image from Zepp"
+    },
+    {
+      "name": "Amazfit Balance 3 (480 px, 5 keys)",
+      "reason": "no image from Zepp, and no other watch with five keys has one"
+    },
+    {
+      "name": "Amazfit Balance Ultra (480 px, 5 keys)",
+      "reason": "no image from Zepp, and no other watch with five keys has one"
+    }
+  ]
+}
