@@ -91,7 +91,7 @@ sequenceDiagram
 
 A person who does not want their recordings on the PigeonDrop server can set the watch up for a server they run themselves (a "Personal Server"). It only receives recordings: speech recognition and Telegram belong to the PigeonDrop service. The watch then keeps that server's address (`serverUrl`) and the token that server gave in the same `device.json`, written together, and puts the address in every `uploadChunk` and in the connection check; the Side Service uses it instead of `SERVER_URL` (`resolveServer` in `utils/serverUrl.js`). Rules that hold whatever else changes:
 
-- Only plain `https://` addresses are taken, with no login, query or fragment (`normalizeServerUrl`).
+- Only plain `https://` addresses are taken, with no login, query or fragment (`normalizeServerUrl`). That goes for the build's own `SERVER_URL` too, pairing included.
 - **The watch never goes back to the PigeonDrop server on its own.** An address the phone cannot use is an error and the recordings stay on the watch; a token the own server refuses is dropped but the address stays (`dropCustomToken`); a damaged record sends nothing. Where the recordings go changes only when the person changes it.
 - Pairing (`pairStart`, `pairPoll`) is always with the PigeonDrop server.
 - Recordings that have not been sent stay queued and go to whichever server the watch is set up for when they are sent.

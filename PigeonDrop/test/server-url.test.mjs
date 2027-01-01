@@ -48,6 +48,11 @@ console.log('3. which server a request is for')
   }
   r = resolveServer(Object.assign(Object.create(null), { serverUrl: undefined }), DEFAULT)
   ok(r.ok === false, 'the field present but undefined counts as set')
+  for (const bad of ['http://default.example', 'default.example', '', undefined]) {
+    r = resolveServer({}, bad)
+    ok(r.ok === false && r.url === undefined && r.error === 'bad server address', 'a build made for ' + JSON.stringify(bad) + ' -> an error')
+  }
+  ok(resolveServer({ serverUrl: 'https://my.server.example' }, 'http://default.example').ok === true, 'a server of the person\'s own does not depend on the default')
 }
 
 console.log('4. the access token')

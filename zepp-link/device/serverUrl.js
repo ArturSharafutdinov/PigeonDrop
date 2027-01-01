@@ -93,6 +93,7 @@ export function isUsableToken(token) {
 // server of their own; without the field the request is for the PigeonDrop server this build was made for.
 // A `serverUrl` that cannot be used must never turn into the default server: that would send the person's recordings
 // somewhere they did not choose. It is an error, and the recordings stay on the watch.
+// The default has to pass the same rules: a build made with an http:// address sends nothing.
 // Returns { ok: true, url, custom } or { ok: false, error }.
 export function resolveServer(message, defaultUrl) {
   if (message && typeof message === 'object' && Object.prototype.hasOwnProperty.call(message, 'serverUrl')) {
@@ -100,5 +101,7 @@ export function resolveServer(message, defaultUrl) {
     if (!checked.ok) return { ok: false, error: 'bad server address' }
     return { ok: true, url: checked.url, custom: true }
   }
-  return { ok: true, url: defaultUrl, custom: false }
+  const own = normalizeServerUrl(defaultUrl)
+  if (!own.ok) return { ok: false, error: 'bad server address' }
+  return { ok: true, url: own.url, custom: false }
 }
