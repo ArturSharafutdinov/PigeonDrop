@@ -105,6 +105,30 @@ func defaultLimits(now func() time.Time) AuthLimits {
 	}
 }
 
+func (l AuthLimits) all() []*auth.Limiter {
+	return []*auth.Limiter{
+		l.LoginEmail, l.LoginIP, l.RegisterIP, l.DeviceCodeIP, l.DevicePollIP, l.PairingUser, l.DeviceRelayIP, l.UploadDevice,
+		l.WrongCodeIP, l.EmailAddress, l.EmailIP, l.EmailAll, l.AccountIP, l.TelegramLinkUser,
+	}
+}
+
+// PurgeLimits forgets the addresses whose attempts no longer count, every ten minutes until ctx ends. The privacy
+// statement (docs/store) says how long they are kept. Call it after NewHandler.
+func (s *Server) PurgeLimits(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			for _, l := range s.Limits.all() {
+				l.Purge()
+			}
+		}
+	}
+}
+
 type ctxKey int
 
 const (

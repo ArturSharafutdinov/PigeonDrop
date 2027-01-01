@@ -162,7 +162,11 @@ func (s *Server) GetAuthOptions(ctx context.Context, _ api.GetAuthOptionsRequest
 	if open {
 		registration = api.Open
 	}
-	return api.GetAuthOptions200JSONResponse{Registration: registration, EmailCodes: s.Mail != nil}, nil
+	options := api.GetAuthOptions200JSONResponse{Registration: registration, EmailCodes: s.Mail != nil}
+	if s.PrivacyURL != "" {
+		options.PrivacyUrl = &s.PrivacyURL
+	}
+	return options, nil
 }
 
 // ForgotPassword sends a code to the address if it has an account, and answers the same if it has none.

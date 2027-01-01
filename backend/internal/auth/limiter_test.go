@@ -139,3 +139,19 @@ func TestLimiterIsSafeForConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestPurgeForgetsWhoseWindowHasPassedAndNobodyElse(t *testing.T) {
+	c := newClock()
+	l := NewLimiter(1, time.Hour, c.now)
+	l.Fail("old")
+	c.advance(40 * time.Minute)
+	l.Fail("recent")
+	c.advance(20 * time.Minute)
+	l.Purge()
+	if _, there := l.entries["old"]; there || len(l.entries) != 1 {
+		t.Errorf("kept: %v", l.entries)
+	}
+	if _, blocked := l.Blocked("recent"); !blocked {
+		t.Error("somebody whose window still runs was let in")
+	}
+}

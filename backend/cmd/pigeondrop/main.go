@@ -203,24 +203,27 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		mailer = outbox
 	}
 
+	app := &httpapi.Server{
+		Pinger: pool, DB: queries, Messages: messages, Logger: logger, DefaultServerURL: cfg.DefaultServerURL,
+		Transcription: intake, TranscriptionWake: wake,
+		Telegram: telegramBot, TelegramDelivery: tg.intake, TelegramWake: tg.wake,
+		Sealer: sealer, Mail: mailer, OpenRegistration: cfg.OpenRegistration, MaxAccounts: cfg.MaxAccounts, PrivacyURL: cfg.PrivacyURL,
+		// AllowedOrigins feeds only the CSRF cross-origin check; the server sends no CORS headers.
+		Tx: db.InTx(pool), CookieSecure: cfg.CookieSecure, AllowedOrigins: cfg.AllowedOrigins, TrustProxyHeaders: cfg.TrustProxyHeaders,
+		Storage: httpapi.StorageLimits{
+			MaxAudioBytes: httpapi.DefaultStorageLimits.MaxAudioBytes, AccountBytes: cfg.AccountStorageBytes, WarnPercent: httpapi.DefaultStorageLimits.WarnPercent,
+		},
+	}
 	srv := &http.Server{
-		Addr: ":" + strconv.Itoa(cfg.Port),
-		Handler: httpapi.NewHandler(&httpapi.Server{
-			Pinger: pool, DB: queries, Messages: messages, Logger: logger, DefaultServerURL: cfg.DefaultServerURL,
-			Transcription: intake, TranscriptionWake: wake,
-			Telegram: telegramBot, TelegramDelivery: tg.intake, TelegramWake: tg.wake,
-			Sealer: sealer, Mail: mailer, OpenRegistration: cfg.OpenRegistration, MaxAccounts: cfg.MaxAccounts,
-			// AllowedOrigins feeds only the CSRF cross-origin check; the server sends no CORS headers.
-			Tx: db.InTx(pool), CookieSecure: cfg.CookieSecure, AllowedOrigins: cfg.AllowedOrigins, TrustProxyHeaders: cfg.TrustProxyHeaders,
-			Storage: httpapi.StorageLimits{
-				MaxAudioBytes: httpapi.DefaultStorageLimits.MaxAudioBytes, AccountBytes: cfg.AccountStorageBytes, WarnPercent: httpapi.DefaultStorageLimits.WarnPercent,
-			},
-		}),
+		Addr:              ":" + strconv.Itoa(cfg.Port),
+		Handler:           httpapi.NewHandler(app),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+
+	go supervise.Run(ctx, logger, "purge of the attempt counters", supervise.Settings{}, app.PurgeLimits)
 
 	failed := make(chan error, 1)
 	go func() {

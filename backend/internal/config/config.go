@@ -85,6 +85,8 @@ type Config struct {
 	OpenRegistration bool
 	// MaxAccounts ends open registration at that many accounts; more need an invitation. 0: no limit.
 	MaxAccounts int
+	// PrivacyURL is the privacy statement the page links to; {lang} in it stands for en or ru.
+	PrivacyURL string
 
 	// EncryptionKey is the master key that recordings and transcripts are encrypted under (see internal/seal); nil turns
 	// encryption off. Losing it loses every recording.
@@ -312,11 +314,21 @@ func Load(getenv func(string) string) (Config, error) {
 	case c.SMTPHost != "" && (err != nil || !strings.Contains(from.Address, "@")):
 		bad("MAIL_FROM must be the sender of the emails, like PigeonDrop <no-reply@example.com>, got %q", c.MailFrom)
 	}
+	if v := strings.TrimSpace(getenv("PRIVACY_URL")); v != "" {
+		if u, err := url.Parse(strings.ReplaceAll(v, "{lang}", "en")); err != nil || u.Scheme != "https" || u.Host == "" {
+			bad("PRIVACY_URL must be an https:// address, got %q", v)
+		} else {
+			c.PrivacyURL = v
+		}
+	}
 	switch v := strings.ToLower(strings.TrimSpace(getenv("REGISTRATION"))); v {
 	case "", "invite":
 	case "open":
 		if c.SMTPHost == "" {
 			bad("REGISTRATION=open needs SMTP_HOST: an address is confirmed by email before it gets an account")
+		}
+		if c.PrivacyURL == "" {
+			bad("REGISTRATION=open needs PRIVACY_URL: strangers have to be able to read what happens to their data")
 		}
 		c.OpenRegistration = true
 	default:

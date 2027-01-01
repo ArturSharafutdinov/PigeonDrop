@@ -95,6 +95,14 @@ func TestTheOptionsSayHowPeopleRegister(t *testing.T) {
 			t.Errorf("%v, want %s %v", got, c.registration, c.codes)
 		}
 	}
+	if got, there := bodyOf(t, plain.call(http.MethodGet, "/v1/auth/options", ""))["privacyUrl"]; there {
+		t.Errorf("a privacy statement nobody has set: %v", got)
+	}
+	const statement = "https://example.com/privacy.{lang}.md"
+	stated := newEnvWith(t, func(s *Server) { s.PrivacyURL = statement })
+	if got := bodyOf(t, stated.call(http.MethodGet, "/v1/auth/options", ""))["privacyUrl"]; got != statement {
+		t.Errorf("the privacy statement: %v", got)
+	}
 	if rec := plain.forgot("alice@example.com"); rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "unavailable" {
 		t.Errorf("a server without email: %d", rec.Code)
 	}

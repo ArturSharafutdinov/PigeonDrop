@@ -220,20 +220,23 @@ func TestEmailSettings(t *testing.T) {
 	if err != nil || c.SMTPHost != "" || c.OpenRegistration {
 		t.Errorf("by default there is no email and registration is closed: %+v %v", c, err)
 	}
-	c, err = load(map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": from, "REGISTRATION": "open"})
-	if err != nil || c.SMTPHost != "smtp.example.com" || c.SMTPPort != 587 || c.SMTPUsername != "u" || c.SMTPPassword != "p" || c.MailFrom != from || !c.OpenRegistration {
+	c, err = load(map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": from, "REGISTRATION": "open", "PRIVACY_URL": "https://example.com/privacy.{lang}.md"})
+	if err != nil || c.PrivacyURL != "https://example.com/privacy.{lang}.md" || c.SMTPHost != "smtp.example.com" || c.SMTPPort != 587 || c.SMTPUsername != "u" || c.SMTPPassword != "p" || c.MailFrom != from || !c.OpenRegistration {
 		t.Errorf("%+v %v", c, err)
 	}
 	for name, vars := range map[string]map[string]string{
-		"open without email":     {"REGISTRATION": "open"},
-		"an unknown mode":        {"REGISTRATION": "yes"},
-		"a password without use": {"SMTP_USERNAME": "u", "SMTP_PASSWORD": "top-secret"},
-		"half of the sign-in":    {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PASSWORD": "top-secret"},
-		"no sender":              {"SMTP_HOST": "smtp.example.com"},
-		"a bad sender":           {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": "PigeonDrop"},
-		"a host with a scheme":   {"SMTP_HOST": "smtp://example.com", "MAIL_FROM": from},
-		"a host with a port":     {"SMTP_HOST": "example.com:25", "MAIL_FROM": from},
-		"a bad port":             {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PORT": "0"},
+		"open without email":                     {"REGISTRATION": "open", "PRIVACY_URL": "https://example.com"},
+		"open without a privacy statement":       {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "REGISTRATION": "open"},
+		"a privacy statement over http":          {"PRIVACY_URL": "http://example.com/privacy"},
+		"a privacy statement that is no address": {"PRIVACY_URL": "javascript:alert(1)"},
+		"an unknown mode":                        {"REGISTRATION": "yes"},
+		"a password without use":                 {"SMTP_USERNAME": "u", "SMTP_PASSWORD": "top-secret"},
+		"half of the sign-in":                    {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PASSWORD": "top-secret"},
+		"no sender":                              {"SMTP_HOST": "smtp.example.com"},
+		"a bad sender":                           {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": "PigeonDrop"},
+		"a host with a scheme":                   {"SMTP_HOST": "smtp://example.com", "MAIL_FROM": from},
+		"a host with a port":                     {"SMTP_HOST": "example.com:25", "MAIL_FROM": from},
+		"a bad port":                             {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PORT": "0"},
 	} {
 		if _, err := load(vars); err == nil {
 			t.Errorf("%s was accepted", name)

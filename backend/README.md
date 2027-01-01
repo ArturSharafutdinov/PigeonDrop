@@ -96,7 +96,8 @@ pigeondrop telegram status           # Telegram bot: how many accounts are linke
 | `STT_MAX_ATTEMPTS` | `5` | How many counted attempts before a recording is given up on (1 to 20) |
 | `STT_MAX_AUDIO_SECONDS` | `65` | The longest recording sent to the model. The model's memory was measured up to 60 seconds; longer ones are accepted and stored but not transcribed (`too_long`) |
 | `STT_DAILY_MINUTES` | `60` | How many minutes of one account's audio are recognized in a day (UTC). What is over waits for the next day. An account that stays over it for weeks may lose old recordings to its storage limit before they are recognized. `0`: no limit |
-| `REGISTRATION` | `invite` | `invite`: a new account needs an invitation code. `open`: anyone with an email address can register; needs `SMTP_HOST` |
+| `REGISTRATION` | `invite` | `invite`: a new account needs an invitation code. `open`: anyone with an email address can register; needs `SMTP_HOST` and `PRIVACY_URL` |
+| `PRIVACY_URL` | none | An `https://` address of the operator's privacy statement; `{lang}` in it becomes `en` or `ru`. The `/pair` page links to it where people register and next to *Delete account* |
 | `MAX_ACCOUNTS` | `100` | Open registration ends at that many accounts and the server asks for an invitation again, until somebody leaves. It bounds the disk: accounts × `STORAGE_ACCOUNT_BYTES`, 10 GB with the defaults. Invitations are not limited. `0`: no limit |
 | `SMTP_HOST` | none | The mail server for the codes that confirm an address and reset a password. **Empty: no email**, addresses are not confirmed and only the operator can set a new password |
 | `SMTP_PORT` | `587` | `465`: TLS from the start; any other: STARTTLS, and without it nothing is sent (except to a server on this machine) |

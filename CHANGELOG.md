@@ -17,6 +17,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Email (`SMTP_*`, off by default): new addresses are confirmed with a code, and a forgotten password can be reset. `REGISTRATION=open` lets people register without an invitation; the default stays `invite`.
 - Encryption of recordings and transcripts on the server (`ENCRYPTION_KEY`, off by default): AES-256-GCM with a random key for each account; older recordings are encrypted in the background; `pigeondrop encryption new-key|status|check`. Without the key everything works as before.
 - Texts for the store in English and Russian: the listing and a privacy statement, with blanks for the operator's details (`docs/store/`), and the store's screenshots, made from a run of the device lab by `scripts/store-screenshots.mjs`.
+- The `/pair` page links to the operator's privacy statement where people register (`PRIVACY_URL`, needed for open registration).
 - Limits for a server with many people: accounts take turns in the recognition queue, each has 60 minutes of recognition a day (`STT_DAILY_MINUTES`; the rest waits for the next day), and open registration ends at 100 accounts (`MAX_ACCOUNTS`).
 - Delete account: on the web page, with the password; removes the recordings, transcripts, watches, sessions and the Telegram link at once.
 - CI: tests, linting, vulnerability, secret and shell checks, image builds; deployment through Coolify.
@@ -28,6 +29,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 
 ### Security
+- Addresses that the server counts attempts by are dropped from its memory on time; on a quiet server they used to stay until a restart.
 - The watch app refuses a `SERVER_URL` that is not `https://`, for pairing as well as for recordings.
 - Browsers are told to open the server over HTTPS only (`Strict-Transport-Security`).
 - The documented retention of the backups is 30 days instead of a year, so that what a person deletes is gone from them too.
