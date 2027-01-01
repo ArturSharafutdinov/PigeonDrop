@@ -2,18 +2,20 @@
 // key the Russian table lacks). Lines are broken by hand to fit the round 480 px display at the size each text is shown in.
 export default {
   // Main page (page/index.js)
+  'main.record': 'Record',
+  'main.stop': 'Stop',
   'main.settings': 'Settings',
   'main.list': 'Recordings',
   'main.cancel': 'Cancel',
-  'main.idle': 'Click to record\nLong press to play\nthe last one',
+  'main.idle': 'Tap Record or use\nthe shortcut button,\nif the watch has one',
   'main.start_failed': 'Could not start\nrecording',
   'main.sending_wait': 'Sending...\nQueued: {pending}',
-  'main.saved_unpaired': 'Saved. Watch is not\npaired: Settings\n→ Connection',
+  'main.saved_unpaired': 'Saved on the watch.\nTo send it: Settings\n→ Connection',
   'main.limit_reached': 'Recording limit\nreached',
   'main.sent': 'Sent',
   'main.cancelled': 'Recording cancelled',
   'main.cancel_failed': 'Could not cancel:\nthe recording is saved\nand will be sent',
-  'main.recording': 'Recording\n{elapsed}\nPress again\nto stop',
+  'main.recording': 'Recording\n{elapsed}',
   'main.connecting': 'Connecting to phone...\nQueued: {pending}',
   'main.sending': 'Sending {index} of {count}\npart {chunk} of {total}',
   'main.queued': 'Queued: {pending}',

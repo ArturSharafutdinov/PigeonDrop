@@ -2,6 +2,7 @@
 // and the screens say the right words in English and in Russian. (The other tests run the screens in English.)
 
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import * as settingsStub from './stubs/settings.mjs'
 import * as mainStubs from './stubs/main-page.mjs'
 import * as settingsPageStubs from './stubs/settings-page.mjs'
@@ -60,10 +61,10 @@ console.log('3. the main page in English')
   mainStubs.texts.length = 0; mainStubs.created.length = 0
   page.build()
   const labels = mainStubs.created.filter((w) => w.type === 'BUTTON').map((w) => w.text)
-  ok(labels.join() === 'Settings,Recordings,Cancel', 'the buttons -> ' + labels.join())
+  ok(labels.join() === 'Record,Settings,Recordings,Stop,Cancel', 'the buttons -> ' + labels.join())
   const last = () => mainStubs.texts[mainStubs.texts.length - 1]
   const state = (s) => { page.showUploadState(s); return last() }
-  ok(page.idleText() === 'Click to record\nLong press to play\nthe last one', 'idle text')
+  ok(page.idleText() === 'Tap Record or use\nthe shortcut button,\nif the watch has one', 'idle text')
   ok(state({ state: 'connecting', pending: 2 }) === 'Connecting to phone...\nQueued: 2', 'connecting')
   ok(state({ state: 'sending', index: 2, count: 3, chunk: 4, total: 11 }) === 'Sending 2 of 3\npart 4 of 11', 'sending')
   ok(state({ state: 'done', pending: 2 }) === 'Queued: 2', 'done with a queue left')
@@ -75,9 +76,9 @@ console.log('3. the main page in English')
   ok(state({ state: 'unpaired', pending: 2, revoked: true }) === 'Pairing was revoked\nSettings →\nConnection\nQueued: 2', 'pairing revoked')
   setLanguage(RUSSIAN)
   page.build()
-  const ruLabels = mainStubs.created.filter((w) => w.type === 'BUTTON').slice(-3).map((w) => w.text)
-  ok(ruLabels.join() === 'Настройки,Список записей,Отмена', 'the buttons in Russian -> ' + ruLabels.join())
-  ok(page.idleText() === 'Клик — записать\nДолгое нажатие —\nвоспроизвести последнюю', 'idle text in Russian')
+  const ruLabels = mainStubs.created.filter((w) => w.type === 'BUTTON').slice(-5).map((w) => w.text)
+  ok(ruLabels.join() === 'Записать,Настройки,Записи,Стоп,Отмена', 'the buttons in Russian -> ' + ruLabels.join())
+  ok(page.idleText() === 'Нажмите «Записать»\nили кнопку быстрого\nзапуска, если она есть', 'idle text in Russian')
   ok(state({ state: 'sending', index: 2, count: 3, chunk: 4, total: 11 }) === 'Отправка 2 из 3\nчасть 4 из 11', 'sending in Russian')
   ok(state({ state: 'error', kind: 'phone', message: 'x', pending: 3 }) === 'Нет связи с телефоном\nПерезапустите\nприложение Zepp\nВ очереди: 3', 'the phone does not answer, in Russian')
   setLanguage(GERMAN)
@@ -168,7 +169,7 @@ console.log('5b. the connection and confirmation screens, in English and in Russ
 console.log('6. the source has no text of its own left')
 { // Every string a person reads comes from the tables: no Cyrillic letters in the code of the pages and utilities outside comments.
   const files = ['page/index.js', 'page/list.js', 'page/pair.js', 'page/settings.js', 'page/storage.js', 'page/connection.js', 'page/server.js', 'utils/linkProblem.js', 'utils/uploadQueue.js']
-  const root = new URL('..', import.meta.url).pathname
+  const root = fileURLToPath(new URL('..', import.meta.url))
   for (const f of files) {
     const code = fs.readFileSync(root + f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/.*$/, ''))
     ok(!code.some((l) => CYRILLIC.test(l)), f + ' has no Cyrillic string left') } }

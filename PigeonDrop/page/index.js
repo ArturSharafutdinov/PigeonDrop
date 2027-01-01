@@ -1,6 +1,7 @@
 // Main screen of the app. Lets the user record a voice message with the
-// watch's hardware "shortcut" button, sends every finished recording to the
-// paired phone, and gives quick access to the full recordings list.
+// button on the screen or the watch's hardware "shortcut" button, sends every
+// finished recording to the paired phone, and gives quick access to the full
+// recordings list.
 
 import { createWidget, widget, align, prop, text_style } from '@zos/ui'
 import { px } from '@zos/utils'
@@ -45,9 +46,11 @@ Page({
     recorder: null, // active Recorder instance, or null when idle
     playback: null, // this page's callbacks for the shared Player (utils/player.js), created on the first play
     statusText: null, // reference to the on-screen status TEXT widget, so we can update it later
-    settingsButton: null, // the Settings and Recordings buttons are hidden while recording (see showControls)
+    recordButton: null, // Record, Settings and Recordings are hidden while recording (see showControls)
+    settingsButton: null,
     listButton: null,
-    cancelButton: null, // Cancel: shown only while recording, in the place of the two above
+    stopButton: null, // Stop and Cancel: shown only while recording, in the place of the three above
+    cancelButton: null,
     pendingAlert: null, // a storage warning that arrived during a recording, shown once it ends
     startedAt: null, // Date.now() when the current recording began (drives the stopwatch)
     ticker: null, // setInterval id of the once-a-second stopwatch refresh, or null when idle
@@ -56,10 +59,7 @@ Page({
   },
 
   build() {
-    // Status label in the upper part of the screen. Shrunk from the original
-    // 230px tall to make room for the extra "Settings" button below - see
-    // the "list" button's placement note for the round-display safe-zone
-    // reasoning that governs every button placement on this page.
+    // Status label in the upper part of the screen; everything below it is buttons.
     this.state.statusText = createWidget(widget.TEXT, {
       x: px(0),
       y: px(10),
@@ -73,66 +73,37 @@ Page({
       text_style: text_style.WRAP,
     })
 
-    // Navigates to the settings page (pairing the watch, clearing memory - see
-    // page/settings.js). Stacked above "Recordings" rather than beside
-    // it - side-by-side placement leaves much tighter margins near the
-    // bezel, while stacking lets this reuse the same proven-safe width/x as
-    // the button below it.
-    this.state.settingsButton = createWidget(widget.BUTTON, {
-      x: px(100),
-      y: px(270),
-      w: px(280),
-      h: px(65),
-      radius: px(16),
-      normal_color: 0x2f2f2f,
-      press_color: 0x4a4a4a,
-      text: t('main.settings'),
-      text_size: px(24),
-      click_func: () => {
-        if (this.state.recording) return
-        push({ url: 'page/settings' })
-      },
+    // The buttons under the status. Idle: Record, and below it Settings and Recordings side by side. Recording: Stop in
+    // the place of Record, and below it Cancel. Both rows keep every corner within the ~230 px safe radius of the round
+    // display (the lower row is the tight one: about 224 px for all three of its buttons), so a wider or lower button
+    // would be clipped by the bezel.
+    //
+    // Record and Stop do what the shortcut button does. They are not a convenience: watches with four or five keys have no
+    // shortcut key at all, and on some two-key watches the system can turn it into "back" (Button Mode), so without them
+    // the app could not record there. They are two widgets, not one with a changing label, like the rest of this page:
+    // showControls only switches what is visible.
+    this.state.recordButton = this.addButton({ x: 100, y: 270, w: 280, h: 65, color: 0xc62828, pressed: 0x8e1c1c, text: 'main.record', size: 26 }, () => {
+      if (!this.state.recording) this.startRecording()
     })
 
-    // Navigates to the full recordings list. Placed low on the screen; on a
-    // round display a wide rectangle placed too close to the top/bottom edge
-    // gets its corners clipped by the bezel, so this button is kept
-    // comfortably within the circle instead of spanning the full width.
-    this.state.listButton = createWidget(widget.BUTTON, {
-      x: px(100),
-      y: px(350),
-      w: px(280),
-      h: px(70),
-      radius: px(16),
-      normal_color: 0x2f2f2f,
-      press_color: 0x4a4a4a,
-      text: t('main.list'),
-      text_size: px(24),
-      click_func: () => {
-        if (this.state.recording) return
-        push({ url: 'page/list' })
-      },
+    // Pairing the watch, checking the connection, clearing memory (page/settings.js).
+    this.state.settingsButton = this.addButton({ x: 90, y: 345, w: 145, h: 60, text: 'main.settings', size: 20 }, () => {
+      if (!this.state.recording) push({ url: 'page/settings' })
     })
 
-    // Cancels the recording in progress and deletes it: it goes neither to the watch's memory nor to the upload
-    // queue. It takes the place of the two buttons above, which are hidden while recording (a third button does
-    // not fit the round display), and it is created last so that it lies on top of them. It sits right under
-    // the stopwatch, with the same size and place as "Settings", so it is inside the same safe zone.
-    this.state.cancelButton = createWidget(widget.BUTTON, {
-      x: px(100),
-      y: px(270),
-      w: px(280),
-      h: px(65),
-      radius: px(16),
-      normal_color: 0x5c2a2a,
-      press_color: 0x7a3a3a,
-      text: t('main.cancel'),
-      text_size: px(24),
-      click_func: () => this.cancelRecording(),
+    this.state.listButton = this.addButton({ x: 245, y: 345, w: 145, h: 60, text: 'main.list', size: 20 }, () => {
+      if (!this.state.recording) push({ url: 'page/list' })
     })
+
+    this.state.stopButton = this.addButton({ x: 100, y: 270, w: 280, h: 65, color: 0xc62828, pressed: 0x8e1c1c, text: 'main.stop', size: 26 }, () => {
+      if (this.state.recording) this.stopRecording()
+    })
+
+    // Cancels the recording in progress and deletes it: it goes neither to the watch's memory nor to the upload queue.
+    this.state.cancelButton = this.addButton({ x: 100, y: 350, w: 280, h: 65, text: 'main.cancel', size: 24 }, () => this.cancelRecording())
     this.showControls(false)
 
-    // The watch only exposes one physical "shortcut" button, so it's
+    // The physical "shortcut" button, on the watches that have one, is
     // overloaded with two gestures: a click toggles recording, a long press
     // replays the most recent message. Returning true tells the system we
     // handled the key ourselves and it shouldn't fall back to its default
@@ -166,6 +137,22 @@ Page({
     // so the screen is drawn first: the first chunk is read and encoded
     // synchronously, and starting it inside build() delayed the whole page.
     setTimeout(() => retryPendingUploads(), 600)
+  },
+
+  // A button of this page, in the 480 px design grid. `text` is a key of the text tables.
+  addButton({ x, y, w, h, color = 0x2f2f2f, pressed = 0x4a4a4a, text, size }, onClick) {
+    return createWidget(widget.BUTTON, {
+      x: px(x),
+      y: px(y),
+      w: px(w),
+      h: px(h),
+      radius: px(16),
+      normal_color: color,
+      press_color: pressed,
+      text: t(text),
+      text_size: px(size),
+      click_func: onClick,
+    })
   },
 
   // Default instructions shown whenever nothing else is going on.
@@ -298,10 +285,12 @@ Page({
     if (this.state.pendingAlert) this.alertStorage(this.state.pendingAlert)
   },
 
-  // While recording, the screen is the stopwatch and "Cancel"; otherwise the way to settings and the list.
+  // While recording, the screen is the stopwatch with "Stop" and "Cancel"; otherwise "Record" and the way to settings and the list.
   showControls(recording) {
+    this.state.recordButton.setProperty(prop.VISIBLE, !recording)
     this.state.settingsButton.setProperty(prop.VISIBLE, !recording)
     this.state.listButton.setProperty(prop.VISIBLE, !recording)
+    this.state.stopButton.setProperty(prop.VISIBLE, recording)
     this.state.cancelButton.setProperty(prop.VISIBLE, recording)
   },
 
