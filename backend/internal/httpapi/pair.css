@@ -28,6 +28,7 @@ a.button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; 
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
 .section-head h2 { margin: 0; }
 button.danger { color: var(--danger); }
+button.danger[type=submit] { background: var(--danger); color: var(--bg); border-color: var(--danger); }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .tabs button { flex: 1; min-width: 7rem; }
 .tabs button[aria-pressed=true] { border-color: var(--accent); font-weight: 700; }

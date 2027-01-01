@@ -178,7 +178,20 @@ func NewHandler(s *Server) http.Handler {
 		writeError(w, http.StatusNotFound, "not found")
 	})
 
-	return recoverer(s.Logger, logRequests(s.Logger, noStoreV1(s.limitBody(s.crossOriginGuard(s.authContext(mux))))))
+	return recoverer(s.Logger, logRequests(s.Logger, s.stayOnHTTPS(noStoreV1(s.limitBody(s.crossOriginGuard(s.authContext(mux)))))))
+}
+
+// stayOnHTTPS tells browsers never to open this host over plain http again (for a year after the last visit), so that
+// nobody on the way can hold a visitor on an unencrypted copy of the page. Only where the cookies need HTTPS too: a
+// development server over http must not say it. It speaks for this host alone, not for its subdomains.
+func (s *Server) stayOnHTTPS(next http.Handler) http.Handler {
+	if !s.CookieSecure {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // noStoreV1 tells browsers and proxies not to keep any answer of the /v1 API - they are about one person's account,

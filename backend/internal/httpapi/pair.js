@@ -138,6 +138,15 @@
     state.poll = null
     endTelegramWait()
     $('telegram').hidden = true
+    showAccountDelete(false)
+  }
+
+  // The form that deletes the account, closed and empty until it is asked for.
+  function showAccountDelete(open) {
+    $('account-delete-form').reset()
+    $('account-delete-form').hidden = !open
+    $('account-delete').hidden = open
+    $('account-delete').setAttribute('aria-expanded', String(open))
   }
 
   function submit(form, send, then) {
@@ -579,6 +588,20 @@
         notice(explain(r), 'error')
       }
     })
+  })
+
+  $('account-delete').addEventListener('click', function () {
+    notice('')
+    showAccountDelete(true)
+    $('account-delete-form').querySelector('[name=password]').focus()
+  })
+  $('account-delete-cancel').addEventListener('click', function () { notice(''); showAccountDelete(false) })
+  submit($('account-delete-form'), function (f) {
+    return api('POST', '/v1/me/delete', { password: f.get('password') })
+  }, function () {
+    showGuest()
+    notice(tr('account_deleted'), 'ok')
+    window.scrollTo(0, 0)
   })
 
   api('GET', '/v1/me').then(function (res) {

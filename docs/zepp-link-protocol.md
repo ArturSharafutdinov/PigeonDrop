@@ -52,7 +52,7 @@ Stated plainly, because it decides what an app may put through this channel:
 | phone → server | HTTPS, if the address is `https://`. For the address a person types in (the "own server" case, section 8) the library accepts only `https://` addresses without credentials, query or fragment (`normalizeServerUrl`). The app's own default address is whatever the app's config says; use `https://`. |
 | on the watch | Files and `device.json` (the token) are in the Mini Program's private storage; the platform's protection is all there is. |
 
-There is **no end-to-end encryption** between the watch and the server in this version. The only application-level cryptography in PigeonDrop is unrelated to transfers: the envelope that carries a personal server's address and token to the watch through the pairing page (`PigeonDrop/utils/relayCrypto.js`, `docs/architecture.md`). Encrypting the payload with a key that only the watch and the server share is the planned next stage; this document will change when it lands.
+There is **no end-to-end encryption** between the watch and the server in this version. The only application-level cryptography in PigeonDrop is unrelated to transfers: the envelope that carries a personal server's address and token to the watch through the pairing page (`PigeonDrop/utils/relayCrypto.js`, `docs/architecture.md`). Encrypting the payload with a key that only the watch and the server share was considered and decided against ([ADR 0010](adr/0010-public-accounts-and-data-protection.md)): an app that puts something more sensitive through this channel has to encrypt it itself.
 
 ## 4. Messages
 
@@ -195,6 +195,6 @@ Also: close descriptors as `closeSync({ fd })`; the bare-number form leaves the 
 
 ## 11. Not covered / next
 
-- **End-to-end encryption** of the payload (section 3): planned as the next stage.
+- **Encryption between the watch and the phone** beyond what Bluetooth gives (section 3): decided against for PigeonDrop.
 - A second app has not been built on the library yet; the API is what one app needed. Expect to adjust it.
 - The watch queue and sweep (which file next, retry triggers, pruning, storage alerts) are PigeonDrop's and stay in `PigeonDrop/utils/uploadQueue.js`; they may move into the library when a second app needs the same.

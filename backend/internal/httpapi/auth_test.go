@@ -838,7 +838,7 @@ func protectedOperations(t *testing.T) []string {
 	var found []string
 	var path, method string
 	pathLine, methodLine := regexp.MustCompile(`^  (/\S*):$`), regexp.MustCompile(`^    (get|post|put|patch|delete):$`)
-	for _, line := range strings.Split(string(spec), "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(string(spec), "\r\n", "\n"), "\n") {
 		switch {
 		case pathLine.MatchString(line):
 			path, method = pathLine.FindStringSubmatch(line)[1], ""

@@ -145,6 +145,16 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) (int
 	return result.RowsAffected(), nil
 }
 
+const deleteInvitationsUsedBy = `-- name: DeleteInvitationsUsedBy :exec
+DELETE FROM invitations WHERE used_by = $1
+`
+
+// The invitation an account came through, with the operator's note about who it was for.
+func (q *Queries) DeleteInvitationsUsedBy(ctx context.Context, usedBy *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteInvitationsUsedBy, usedBy)
+	return err
+}
+
 const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
 DELETE FROM sessions WHERE user_id = $1 AND id <> $2
 `
@@ -167,6 +177,20 @@ DELETE FROM sessions WHERE token_hash = $1
 func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSessionByTokenHash, tokenHash)
 	return err
+}
+
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = $1
+`
+
+// Everything that references the user goes with the row (ON DELETE CASCADE). The files of the recordings do not: the
+// caller deletes the messages first, in the same transaction, to learn which files to remove.
+func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteUserSessions = `-- name: DeleteUserSessions :exec

@@ -512,6 +512,29 @@ func (s *Server) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMe
 	return api.GetMe200JSONResponse(p.User), nil
 }
 
+// confirmPassword checks the password of someone who is signed in already, before something a stolen session must not be
+// enough for. It must not be a way around the sign-in limits either: wrong attempts count against the same address.
+// wait is over zero when there were too many.
+func (s *Server) confirmPassword(ctx context.Context, p *principal, password string) (matches bool, wait time.Duration, err error) {
+	if wait, blocked := s.Limits.LoginEmail.Blocked(p.User.Email); blocked {
+		return false, max(wait, time.Second), nil
+	}
+	user, err := s.DB.GetUserByID(ctx, p.User.Id)
+	if err != nil {
+		return false, 0, fmt.Errorf("look up user: %w", err)
+	}
+	matches, _, err = s.Hasher.Verify(ctx, user.PasswordHash, password)
+	if err != nil {
+		return false, 0, fmt.Errorf("verify password: %w", err)
+	}
+	if matches {
+		s.Limits.LoginEmail.Reset(p.User.Email)
+	} else {
+		s.Limits.LoginEmail.Fail(p.User.Email)
+	}
+	return matches, 0, nil
+}
+
 // ChangePassword replaces the password and ends the user's other sessions, so whoever else was signed in
 // (a forgotten browser, a thief with an old cookie) is out; the session making the request stays.
 func (s *Server) ChangePassword(ctx context.Context, request api.ChangePasswordRequestObject) (api.ChangePasswordResponseObject, error) {
@@ -529,35 +552,25 @@ func (s *Server) ChangePassword(ctx context.Context, request api.ChangePasswordR
 	if err := auth.ValidatePassword(body.NewPassword); err != nil {
 		return api.ChangePassword400JSONResponse(coded(api.ErrorCodeWeakPassword, err.Error())), nil
 	}
-	// A stolen session must not be a way around the sign-in limits: wrong attempts here count against the
-	// same address.
-	if wait, blocked := s.Limits.LoginEmail.Blocked(p.User.Email); blocked {
+	matches, wait, err := s.confirmPassword(ctx, p, body.CurrentPassword)
+	switch {
+	case err != nil:
+		return nil, err
+	case wait > 0:
 		return api.ChangePassword429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
-	}
-
-	user, err := s.DB.GetUserByID(ctx, p.User.Id)
-	if err != nil {
-		return nil, fmt.Errorf("look up user: %w", err)
-	}
-	matches, _, err := s.Hasher.Verify(ctx, user.PasswordHash, body.CurrentPassword)
-	if err != nil {
-		return nil, fmt.Errorf("verify password: %w", err)
-	}
-	if !matches {
-		s.Limits.LoginEmail.Fail(p.User.Email)
+	case !matches:
 		return api.ChangePassword403JSONResponse(coded(api.ErrorCodeWrongPassword, "the current password is wrong")), nil
 	}
-	s.Limits.LoginEmail.Reset(p.User.Email)
 
 	newHash, err := s.Hasher.Hash(ctx, body.NewPassword)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 	err = s.Tx(ctx, func(q dbgen.Querier) error {
-		if err := q.SetUserPassword(ctx, dbgen.SetUserPasswordParams{ID: user.ID, PasswordHash: newHash}); err != nil {
+		if err := q.SetUserPassword(ctx, dbgen.SetUserPasswordParams{ID: p.User.Id, PasswordHash: newHash}); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
-		if err := q.DeleteOtherSessions(ctx, dbgen.DeleteOtherSessionsParams{UserID: user.ID, ID: p.SessionID}); err != nil {
+		if err := q.DeleteOtherSessions(ctx, dbgen.DeleteOtherSessionsParams{UserID: p.User.Id, ID: p.SessionID}); err != nil {
 			return fmt.Errorf("end other sessions: %w", err)
 		}
 		return nil
@@ -565,6 +578,60 @@ func (s *Server) ChangePassword(ctx context.Context, request api.ChangePasswordR
 	if err != nil {
 		return nil, err
 	}
-	s.Logger.Info("password changed", "user_id", user.ID)
+	s.Logger.Info("password changed", "user_id", p.User.Id)
 	return api.ChangePassword204Response{}, nil
+}
+
+// DeleteAccount removes the account and everything that belongs to it, at once. The rows go in one transaction, and the
+// files after it (a crash in between leaves stray files, never a row pointing at nothing).
+func (s *Server) DeleteAccount(ctx context.Context, request api.DeleteAccountRequestObject) (api.DeleteAccountResponseObject, error) {
+	p := principalFrom(ctx)
+	if p == nil {
+		return api.DeleteAccount401JSONResponse{UnauthorizedJSONResponse: unauthorized()}, nil
+	}
+	body := request.Body
+	if body == nil {
+		return api.DeleteAccount400JSONResponse(coded(api.ErrorCodeInvalidRequest, "expected a JSON body")), nil
+	}
+	if !auth.InputSizeOK(body.Password) {
+		return api.DeleteAccount400JSONResponse(coded(api.ErrorCodeInvalidRequest, passwordTooLong)), nil
+	}
+	matches, wait, err := s.confirmPassword(ctx, p, body.Password)
+	switch {
+	case err != nil:
+		return nil, err
+	case wait > 0:
+		return api.DeleteAccount429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
+	case !matches:
+		return api.DeleteAccount403JSONResponse(coded(api.ErrorCodeWrongPassword, "the password is wrong")), nil
+	}
+
+	var recordings []uuid.UUID
+	err = s.Tx(ctx, func(q dbgen.Querier) error {
+		// Waits for an upload that is being recorded right now, so that its file is in the list too. One that comes
+		// later finds no user, fails, and removes its own file.
+		if err := q.LockUserStorage(ctx, p.User.Id); err != nil {
+			return fmt.Errorf("lock storage: %w", err)
+		}
+		var err error
+		if recordings, err = q.DeleteAllMessages(ctx, p.User.Id); err != nil {
+			return fmt.Errorf("delete recordings: %w", err)
+		}
+		if err := q.DeleteInvitationsUsedBy(ctx, &p.User.Id); err != nil {
+			return fmt.Errorf("delete the invitation: %w", err)
+		}
+		if _, err := q.DeleteUser(ctx, p.User.Id); err != nil {
+			return fmt.Errorf("delete user: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range recordings {
+		s.discardMessage(id)
+	}
+	s.Logger.Info("account deleted", "user_id", p.User.Id, "recordings", len(recordings))
+	cookie := s.clearedCookie()
+	return api.DeleteAccount204Response{Headers: api.DeleteAccount204ResponseHeaders{SetCookie: &cookie}}, nil
 }

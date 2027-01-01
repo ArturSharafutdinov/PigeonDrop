@@ -65,6 +65,8 @@ type Querier interface {
 	DeleteExpiredPairings(ctx context.Context, now time.Time) (int64, error)
 	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
 	DeleteExpiredTelegramLinkCodes(ctx context.Context, now time.Time) (int64, error)
+	// The invitation an account came through, with the operator's note about who it was for.
+	DeleteInvitationsUsedBy(ctx context.Context, usedBy *uuid.UUID) error
 	// No row when the user has no such message. The files are removed by the caller afterwards.
 	DeleteMessage(ctx context.Context, arg DeleteMessageParams) (DeleteMessageRow, error)
 	// Used after a password change: every other session of the user ends, the current one stays.
@@ -82,6 +84,9 @@ type Querier interface {
 	// caller (never now()).
 	// A new code for the person; their earlier unused codes stop working (one live link at a time).
 	DeleteUnusedTelegramLinkCodes(ctx context.Context, userID uuid.UUID) error
+	// Everything that references the user goes with the row (ON DELETE CASCADE). The files of the recordings do not: the
+	// caller deletes the messages first, in the same transaction, to learn which files to remove.
+	DeleteUser(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteUserSessions(ctx context.Context, userID uuid.UUID) error
 	// Puts every recording that has no row in the queue yet into it (the ones received before speech recognition was
 	// switched on), oldest first, behind whatever is queued now. A recording that cannot go to the model is recorded

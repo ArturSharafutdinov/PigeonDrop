@@ -54,7 +54,7 @@ The audio goes to **one** of the two, whichever the watch is set up for (**Setti
 
 | | PigeonDrop server | Personal Server |
 |---|---|---|
-| What it is | the Go server in this repository (accounts by invitation) | any server of your own that follows the small upload contract |
+| What it is | the Go server in this repository (accounts by invitation; a person can delete theirs) | any server of your own that follows the small upload contract |
 | How the watch is set up | pair it with an account: **Pair via QR code** | give it an address and an access token: in the Zepp app, or on the pairing page's **Personal server** tab |
 | What you get | the audio, transcripts, Telegram delivery, the web page | the audio only; what your server does with it is up to your server |
 | Account needed | yes | no |
@@ -64,7 +64,7 @@ Recordings that have not been sent yet wait on the watch and go to whichever ser
 ## What is in it
 
 - **Watch app** (`PigeonDrop/`): recording, a persistent upload queue, playback, pairing with a QR code, a choice of where the recordings go (the PigeonDrop server or a Personal Server of your own), and messages that say what is wrong ("the phone does not answer", "the server is unreachable", "storage is almost full") instead of failing silently. English and Russian interface.
-- **Go server** (`backend/`): invitation-only accounts, cookie sessions, watch pairing and revocable device tokens, per-account storage limits, an OpenAPI-first `/v1` API, and a small web page.
+- **Go server** (`backend/`): invitation-only accounts that a person can delete with everything in them, cookie sessions, watch pairing and revocable device tokens, per-account storage limits, an OpenAPI-first `/v1` API, and a small web page.
 - **Speech recognition service** (`stt/`): NVIDIA Parakeet TDT 0.6B v3 (int8) behind a token-protected HTTP API, in its own container with a 3 GB limit.
 - **Personal Server mode** (`docs/personal-server.md`): the watch can send the audio, and only the audio, to a server you run yourself, with no account on a PigeonDrop server. The address and the access token reach the watch either from a form in the Zepp app, or from the pairing page, encrypted in the browser so that the PigeonDrop server only relays something it cannot read.
 - **Telegram bot**: long polling (no public address needed), links a chat to an account, sends each recording with its transcript, "Seen" button deletes it from the chat after 5 seconds (an "Undo" button takes the press back).
@@ -164,6 +164,8 @@ The problems that cost the most time so far, with what fixed them, are in [docs/
 ## Privacy
 
 Recordings and transcripts are personal. They are stored on the server you run and are not sent to any cloud service; the speech model runs in your own container. The one exception is a Telegram chat you link yourself: its voice message and transcript pass through Telegram's servers. With a Personal Server the recordings go from your phone straight to the server you named and do not touch a PigeonDrop server at all; the address and token of that server stay on your phone and watch if you enter them in the Zepp app, or pass encrypted through the PigeonDrop server (in memory only, for at most 10 minutes) if you use the pairing page. See [SECURITY.md](SECURITY.md) for how accounts, tokens and the web page are protected.
+
+*Delete account* on the web page removes the recordings, transcripts, watches, sessions and the Telegram link at once. Messages already in the Telegram chat stay there, and the server's backups keep a copy until they expire (30 days, if the backups are set up as [described](tools/backup/README.md)).
 
 ## Repository layout
 
