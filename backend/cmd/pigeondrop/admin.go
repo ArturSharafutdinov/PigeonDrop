@@ -23,6 +23,7 @@ import (
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/config"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/db/dbgen"
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/mail"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/telegram"
 	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/transcribe"
 )
@@ -42,6 +43,7 @@ const adminUsage = `usage:
   pigeondrop stt retry -failed                            give every recording that was given up on another try
   pigeondrop telegram check                               Telegram bot: ask Telegram who the bot is (TELEGRAM_BOT_TOKEN) and whether updates can be received
   pigeondrop telegram status                              Telegram bot: how many accounts are linked, the sending queue by state, how long the oldest waits, failures
+  pigeondrop mail check <email>                            email: send a test letter through SMTP_HOST
 `
 
 func admin(ctx context.Context, cfg config.Config, group string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -56,6 +58,9 @@ func admin(ctx context.Context, cfg config.Config, group string, args []string, 
 	}
 	if group == "telegram" && args[0] == "check" {
 		return telegramCheck(ctx, cfg, args[1:], stdout)
+	}
+	if group == "mail" && args[0] == "check" {
+		return mailCheck(ctx, cfg, args[1:], stdout)
 	}
 
 	pool, err := db.Connect(ctx, cfg.DatabaseURL, 2)
@@ -469,6 +474,29 @@ func telegramCheck(ctx context.Context, cfg config.Config, args []string, stdout
 
 	fmt.Fprintf(stdout, "ok: the bot @%s (id %d) answers; no webhook is set, so the server can receive its messages (people open https://t.me/%s)\n",
 		bot.Username, bot.ID, bot.Username)
+	return nil
+}
+
+// mailCheck sends a test letter, and waits for the mail server's answer.
+func mailCheck(ctx context.Context, cfg config.Config, args []string, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("usage: pigeondrop mail check <email>")
+	}
+	if cfg.SMTPHost == "" {
+		return errors.New("SMTP_HOST is not set in this environment: email is off")
+	}
+	to, err := auth.NormalizeEmail(args[0])
+	if err != nil {
+		return err
+	}
+	sender, err := newSMTP(cfg)
+	if err != nil {
+		return err
+	}
+	if err := sender.Send(ctx, mail.Check(to)); err != nil {
+		return fmt.Errorf("the mail server %s:%d did not take the letter: %w", cfg.SMTPHost, cfg.SMTPPort, err)
+	}
+	fmt.Fprintln(stdout, "ok: the mail server took the letter. Look whether it arrived, and not among the spam")
 	return nil
 }
 

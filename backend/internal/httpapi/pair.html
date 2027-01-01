@@ -35,14 +35,36 @@
       <label><span data-i18n="email"></span> <input name="email" type="email" autocomplete="username" required></label>
       <label><span data-i18n="password"></span> <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit" data-i18n="login_submit"></button>
+      <p><button type="button" id="forgot" class="link" data-i18n="forgot" hidden></button></p>
+    </form>
+
+    <!-- A new password without the old one. Step one asks for a code, step two (the fields in #reset-code) uses it. -->
+    <form id="reset-form" hidden>
+      <h2 data-i18n="reset_title"></h2>
+      <label><span data-i18n="email"></span> <input name="email" type="email" autocomplete="username" required></label>
+      <div id="reset-code" hidden>
+        <label><span data-i18n="email_code"></span> <input name="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+        <label><span data-i18n="new_password"></span> <input name="password" type="password" autocomplete="new-password" minlength="12">
+          <small data-i18n="password_hint"></small></label>
+      </div>
+      <button type="submit" id="reset-submit" data-i18n="send_code"></button>
+      <button type="button" id="reset-cancel" class="link" data-i18n="cancel"></button>
     </form>
 
     <form id="register-form" hidden>
-      <label><span data-i18n="invite_code"></span> <input name="inviteCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label>
+      <div id="register-fields">
+      <label id="register-invite"><span data-i18n="invite_code"></span> <input name="inviteCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label>
       <label><span data-i18n="email"></span> <input name="email" type="email" autocomplete="username" required></label>
       <label><span data-i18n="password"></span> <input name="password" type="password" autocomplete="new-password" minlength="12" required>
         <small data-i18n="password_hint"></small></label>
+      </div>
+      <!-- Step two, on servers that confirm the address: the fields above stay filled in, out of sight. -->
+      <div id="register-code" hidden>
+        <p class="hint" id="register-code-note"></p>
+        <label><span data-i18n="email_code"></span> <input name="emailCode" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+      </div>
       <button type="submit" data-i18n="register_submit"></button>
+      <button type="button" id="register-back" class="link" data-i18n="back" hidden></button>
     </form>
   </section>
 

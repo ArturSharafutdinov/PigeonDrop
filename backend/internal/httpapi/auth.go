@@ -67,6 +67,15 @@ type AuthLimits struct {
 	// that a watch stuck in a loop, or a stolen token, cannot push a flood of files and, through the account's
 	// automatic cleanup, push the person's real recordings out.
 	UploadDevice *auth.Limiter
+	// WrongCodeIP counts wrong codes from emails per client address (the code itself has a limit in the database).
+	WrongCodeIP *auth.Limiter
+	// EmailAddress, EmailIP and EmailAll count every code that is asked for, whether or not a letter follows: per
+	// address and purpose (nobody's mailbox is to be flooded), per client address, and for the whole server (the mail
+	// service's allowance). EmailAddress has the same window as a code lives, so somebody who uses up another person's
+	// allowance has only sent them codes that work.
+	EmailAddress, EmailIP, EmailAll *auth.Limiter
+	// AccountIP counts accounts created without an invitation, per client address.
+	AccountIP *auth.Limiter
 	// TelegramLinkUser counts every link a signed-in user asks for to link a Telegram chat (a success leaves a row,
 	// like a pairing does).
 	TelegramLinkUser *auth.Limiter
@@ -87,6 +96,12 @@ func defaultLimits(now func() time.Time) AuthLimits {
 		UploadDevice: auth.NewLimiter(60, time.Hour, now),
 
 		TelegramLinkUser: auth.NewLimiter(10, time.Hour, now),
+
+		WrongCodeIP:  auth.NewLimiter(10, time.Hour, now),
+		EmailAddress: auth.NewLimiter(3, emailCodeTTL, now),
+		EmailIP:      auth.NewLimiter(10, time.Hour, now),
+		EmailAll:     auth.NewLimiter(200, time.Hour, now),
+		AccountIP:    auth.NewLimiter(5, 24*time.Hour, now),
 	}
 }
 
@@ -330,6 +345,7 @@ func userOf(u dbgen.User) api.User {
 var (
 	errEmailTaken = errors.New("email already registered")
 	errInviteGone = errors.New("invitation is no longer usable")
+	errCodeGone   = errors.New("the code from the email is no longer usable")
 )
 
 func isUniqueViolation(err error) bool {
@@ -337,8 +353,9 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// Register creates the account and starts its session, spending the invitation in the same transaction:
-// either both happen or neither does, and two people racing for one code cannot both get an account.
+// Register creates the account and starts its session, spending the invitation and the code from the email in the same
+// transaction: either everything happens or nothing does, and two people racing for one code cannot both get an account.
+// On a server that sends email, a request without that code only asks for one.
 func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject) (api.RegisterResponseObject, error) {
 	client := clientFrom(ctx)
 	if wait, blocked := s.Limits.RegisterIP.Blocked(client); blocked {
@@ -368,15 +385,47 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 		s.Limits.RegisterIP.Fail(client)
 		return api.Register403JSONResponse(coded(api.ErrorCodeInvalidInvite, "invitation code is not valid")), nil
 	}
-	codeHash, ok := auth.ParseInviteCode(body.InviteCode)
-	if !ok {
-		return invalidInvite()
+	var codeHash []byte // of the invitation; nil when none is needed
+	if s.OpenRegistration {
+		if wait, blocked := s.Limits.AccountIP.Blocked(client); blocked {
+			return api.Register429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
+		}
+	} else {
+		var ok bool
+		if codeHash, ok = auth.ParseInviteCode(deref(body.InviteCode)); !ok {
+			return invalidInvite()
+		}
+		// Look before hashing: a made-up code should not cost the server a password hash.
+		if _, err := s.DB.FindUsableInvitation(ctx, dbgen.FindUsableInvitationParams{CodeHash: codeHash, Now: s.now()}); errors.Is(err, pgx.ErrNoRows) {
+			return invalidInvite()
+		} else if err != nil {
+			return nil, fmt.Errorf("look up invitation: %w", err)
+		}
 	}
-	// Look before hashing: a made-up code should not cost the server a password hash.
-	if _, err := s.DB.FindUsableInvitation(ctx, dbgen.FindUsableInvitationParams{CodeHash: codeHash, Now: s.now()}); errors.Is(err, pgx.ErrNoRows) {
-		return invalidInvite()
-	} else if err != nil {
-		return nil, fmt.Errorf("look up invitation: %w", err)
+
+	wrongCode := api.Register400JSONResponse(coded(api.ErrorCodeWrongCode, wrongEmailCode))
+	var emailCode []byte // the hash of the code from the email; nil when the address is not confirmed
+	if s.Mail != nil {
+		if strings.TrimSpace(deref(body.EmailCode)) == "" {
+			wait, queued := s.askForCode(client, codeRegister, email, s.registerLetter(email, string(language)))
+			switch {
+			case wait > 0:
+				return api.Register429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
+			case !queued:
+				return api.Register503JSONResponse(coded(api.ErrorCodeUnavailable, emailUnavailable)), nil
+			}
+			return api.Register202Response{}, nil
+		}
+		var wait time.Duration
+		emailCode, wait, err = s.checkCode(ctx, client, codeRegister, email, *body.EmailCode)
+		switch {
+		case err != nil:
+			return nil, err
+		case wait > 0:
+			return api.Register429JSONResponse{TooManyAttemptsJSONResponse: tooManyAttempts(wait)}, nil
+		case emailCode == nil:
+			return wrongCode, nil
+		}
 	}
 
 	passwordHash, err := s.Hasher.Hash(ctx, body.Password)
@@ -397,10 +446,17 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 		if err != nil {
 			return fmt.Errorf("create user: %w", err)
 		}
-		if _, err := q.ConsumeInvitation(ctx, dbgen.ConsumeInvitationParams{CodeHash: codeHash, Now: s.now(), UsedBy: &user.ID}); errors.Is(err, pgx.ErrNoRows) {
-			return errInviteGone // somebody else used it between the look above and now: the user row rolls back
-		} else if err != nil {
-			return fmt.Errorf("spend invitation: %w", err)
+		if codeHash != nil {
+			if _, err := q.ConsumeInvitation(ctx, dbgen.ConsumeInvitationParams{CodeHash: codeHash, Now: s.now(), UsedBy: &user.ID}); errors.Is(err, pgx.ErrNoRows) {
+				return errInviteGone // somebody else used it between the look above and now: the user row rolls back
+			} else if err != nil {
+				return fmt.Errorf("spend invitation: %w", err)
+			}
+		}
+		if emailCode != nil {
+			if err := spendCode(ctx, q, codeRegister, email, emailCode); err != nil {
+				return err
+			}
 		}
 		cookie, err = s.startSession(ctx, q, user.ID)
 		return err
@@ -410,8 +466,13 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 		return api.Register409JSONResponse(coded(api.ErrorCodeEmailTaken, "this email is already registered")), nil
 	case errors.Is(err, errInviteGone):
 		return invalidInvite()
+	case errors.Is(err, errCodeGone):
+		return wrongCode, nil
 	case err != nil:
 		return nil, err
+	}
+	if s.OpenRegistration {
+		s.Limits.AccountIP.Fail(client)
 	}
 
 	s.Logger.Info("user registered", "user_id", user.ID)
@@ -619,6 +680,9 @@ func (s *Server) DeleteAccount(ctx context.Context, request api.DeleteAccountReq
 		}
 		if err := q.DeleteInvitationsUsedBy(ctx, &p.User.Id); err != nil {
 			return fmt.Errorf("delete the invitation: %w", err)
+		}
+		if err := q.DeleteEmailCodesOf(ctx, p.User.Email); err != nil {
+			return fmt.Errorf("delete the codes sent by email: %w", err)
 		}
 		if _, err := q.DeleteUser(ctx, p.User.Id); err != nil {
 			return fmt.Errorf("delete user: %w", err)

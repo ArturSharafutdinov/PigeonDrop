@@ -36,11 +36,19 @@ paths:
     post:
       operationId: register
       tags: [auth]
-      summary: Create an account with an invitation code, and sign in
+      summary: Create an account, and sign in
       description: |
-        Registration is by invitation only: the code comes from the server's operator (`pigeondrop invite create`).
-        The code is spent only if the account is created; a rejected request leaves it usable. On success the
-        response sets the session cookie, so the person is signed in.
+        `GET /v1/auth/options` says how this server registers people. With `registration: invite` an invitation code
+        from the server's operator (`pigeondrop invite create`) is needed; it is spent only if the account is created,
+        a rejected request leaves it usable. With `registration: open` it is not, and is ignored.
+
+        With `emailCodes: true` the address is confirmed first. A request without `emailCode` creates nothing: a code is
+        sent to the address and the answer is 202. The same request with the code in `emailCode` then creates the
+        account. The 202 is the same when the address already has an account (the email then says so, and there is no
+        code), so the answer does not tell strangers who is registered. The server keeps nothing of the first request but
+        the code's hash.
+
+        On success the response sets the session cookie, so the person is signed in.
 
         An unknown, expired or already used code all answer `invalid_invite`, so the answer does not tell which.
         Repeated bad codes from one address are slowed down (`too_many_attempts`).
@@ -60,8 +68,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        '202':
+          description: A code was sent to the address (unless it already has an account). Repeat the request with it in `emailCode`. No body.
         '400':
-          description: The body is malformed (`invalid_request`), the email is not an address (`invalid_email`), or the password breaks the length rules (`weak_password`).
+          description: The body is malformed (`invalid_request`), the email is not an address (`invalid_email`), the password breaks the length rules (`weak_password`), or the code from the email is wrong, expired or already used (`wrong_code`).
           content:
             application/json:
               schema:
@@ -74,6 +84,90 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: That email is already registered (`email_taken`). The invitation code is not spent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+        '503':
+          description: The email cannot be sent right now (`unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/auth/options:
+    get:
+      operationId: getAuthOptions
+      tags: [auth]
+      summary: How people register and recover a password on this server
+      responses:
+        '200':
+          description: The options.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthOptions'
+  /v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Ask for a code to set a new password
+      description: |
+        Sends a code to the address if it has an account. The answer is the same either way, so it does not tell who is
+        registered. The code is valid for an hour and replaces the one sent before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '202':
+          description: If the address has an account, a code is on its way to it. No body.
+        '400':
+          description: The body is malformed (`invalid_request`) or the email is not an address (`invalid_email`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came from a foreign web page (`forbidden_origin`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+        '503':
+          description: This server sends no email, or cannot right now (`unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      summary: Set a new password with the code from the email
+      description: Ends every session of the account. Paired watches stay paired. It does not sign in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: The password is changed.
+        '400':
+          description: The body is malformed (`invalid_request`), the new password breaks the length rules (`weak_password`), or the code is wrong, expired or already used (`wrong_code`; the same for an address without an account).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came from a foreign web page (`forbidden_origin`).
           content:
             application/json:
               schema:
@@ -840,12 +934,12 @@ components:
       enum: [en, ru]
     RegisterRequest:
       type: object
-      required: [inviteCode, email, password]
+      required: [email, password]
       properties:
         inviteCode:
           type: string
           maxLength: 64
-          description: The invitation code. Case, dashes and spaces do not matter.
+          description: The invitation code. Case, dashes and spaces do not matter. Needed unless registration is open.
           example: 7K3M-Q9XD-4TNA-B2WH-C8RY
         email:
           type: string
@@ -859,6 +953,45 @@ components:
             bytes as sent is refused before it is normalised.
         language:
           $ref: '#/components/schemas/Language'
+        emailCode:
+          type: string
+          maxLength: 32
+          description: The code from the email, on servers that confirm addresses. Case, dashes and spaces do not matter.
+          example: BCDF-GHJK
+    AuthOptions:
+      type: object
+      required: [registration, emailCodes]
+      properties:
+        registration:
+          type: string
+          enum: [invite, open]
+          description: Whether an invitation code is needed.
+        emailCodes:
+          type: boolean
+          description: Whether this server sends email. If so, a new address is confirmed with a code, and a forgotten password can be reset.
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+    ResetPasswordRequest:
+      type: object
+      required: [email, code, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        code:
+          type: string
+          maxLength: 32
+          description: The code from the email. Case, dashes and spaces do not matter.
+          example: BCDF-GHJK
+        password:
+          type: string
+          maxLength: 1024
+          description: The new password, under the same rules as at registration.
     LoginRequest:
       type: object
       required: [email, password]
@@ -1243,6 +1376,7 @@ components:
         - email_taken
         - invalid_credentials
         - wrong_password
+        - wrong_code
         - unauthorized
         - too_many_attempts
         - forbidden_origin

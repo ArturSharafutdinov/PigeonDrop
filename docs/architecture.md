@@ -71,7 +71,7 @@ sequenceDiagram
     S-->>P: device code (secret), user code, address
     P-->>W: codes
     W->>W: show a QR code for /pair?code=... and the user code
-    U->>S: scan the QR code, sign in on /pair (or register with an invitation)
+    U->>S: scan the QR code, sign in on /pair (or register)
     U->>S: compare the code on the page with the one on the watch, approve
     loop about every 5 s while the code lives (10 min)
         W->>P: pairPoll
@@ -280,7 +280,9 @@ erDiagram
     }
 ```
 
-Everything secret (session tokens, device tokens, invitation codes, device codes, Telegram link codes) is stored as a SHA-256 hash. A recording's row, its transcription entry and its delivery entry go together: deleting a recording, or the storage limit pushing it out, removes all three.
+`email_codes` (codes sent by email, by purpose and address) stands alone: a new account does not exist yet when its code is sent.
+
+Everything secret (session tokens, codes sent by email, device tokens, invitation codes, device codes, Telegram link codes) is stored as a SHA-256 hash. A recording's row, its transcription entry and its delivery entry go together: deleting a recording, or the storage limit pushing it out, removes all three.
 
 ## 8. Background queues
 

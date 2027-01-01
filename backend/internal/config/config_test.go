@@ -78,6 +78,7 @@ func TestLoadValues(t *testing.T) {
 		SpeechMaxAudio: 30*time.Second + 500*time.Millisecond,
 		TelegramToken:  "123456789:AAH-test_token0123456789abcdefghijk", TelegramAPIURL: "http://localhost:8081",
 		TelegramWait: 90 * time.Second, TelegramTimeout: 10 * time.Second,
+		SMTPPort: 587,
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Fatalf("got %+v, want %+v", c, want)
@@ -206,5 +207,38 @@ func TestAWrongTelegramTokenIsNeverEchoed(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "999999999") || strings.Contains(err.Error(), "this-one") {
 		t.Errorf("the token is in the error: %v", err)
+	}
+}
+
+func TestEmailSettings(t *testing.T) {
+	const from = "PigeonDrop <no-reply@example.com>"
+	load := func(vars map[string]string) (Config, error) {
+		vars["DATABASE_URL"] = "postgres://x/y"
+		return Load(env(vars))
+	}
+	c, err := load(map[string]string{})
+	if err != nil || c.SMTPHost != "" || c.OpenRegistration {
+		t.Errorf("by default there is no email and registration is closed: %+v %v", c, err)
+	}
+	c, err = load(map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": from, "REGISTRATION": "open"})
+	if err != nil || c.SMTPHost != "smtp.example.com" || c.SMTPPort != 587 || c.SMTPUsername != "u" || c.SMTPPassword != "p" || c.MailFrom != from || !c.OpenRegistration {
+		t.Errorf("%+v %v", c, err)
+	}
+	for name, vars := range map[string]map[string]string{
+		"open without email":     {"REGISTRATION": "open"},
+		"an unknown mode":        {"REGISTRATION": "yes"},
+		"a password without use": {"SMTP_USERNAME": "u", "SMTP_PASSWORD": "top-secret"},
+		"half of the sign-in":    {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PASSWORD": "top-secret"},
+		"no sender":              {"SMTP_HOST": "smtp.example.com"},
+		"a bad sender":           {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": "PigeonDrop"},
+		"a host with a scheme":   {"SMTP_HOST": "smtp://example.com", "MAIL_FROM": from},
+		"a host with a port":     {"SMTP_HOST": "example.com:25", "MAIL_FROM": from},
+		"a bad port":             {"SMTP_HOST": "smtp.example.com", "MAIL_FROM": from, "SMTP_PORT": "0"},
+	} {
+		if _, err := load(vars); err == nil {
+			t.Errorf("%s was accepted", name)
+		} else if strings.Contains(err.Error(), "top-secret") {
+			t.Errorf("%s: the password is in the error: %v", name, err)
+		}
 	}
 }

@@ -113,7 +113,7 @@ Keep the token only there.
 
 ### 7. The first user
 
-Registration is by invitation only, so the first invitation is created by the operator on the server. Over SSH on the VPS:
+Registration is by invitation (unless it was opened, step 11), so the first invitation is created by the operator on the server. Over SSH on the VPS:
 
 ```bash
 docker ps --filter ancestor=ghcr.io/<owner>/pigeondrop-backend:latest --format '{{.ID}}  {{.Names}}  {{.Status}}'
@@ -213,6 +213,27 @@ The recordings of a linked account arrive in a private Telegram chat as a voice 
 - **One token, one process.** Two processes with one token cannot receive updates at the same time (Telegram answers 409). While the old container is still alive during a deployment the new bot waits 15 seconds and retries; the log has one warning per failure. Linking during a deployment can take a few extra seconds.
 - **A duplicate is possible.** If the request reached Telegram but the answer did not come back (a drop, a timeout), the recording is retried on schedule and the chat can end up with two identical messages: Telegram has no idempotency key.
 - **The chat blocked the bot.** The link is switched off, the page says so, and recordings are not sent until the person links a chat again.
+
+### 11. Email (optional; needed for open registration)
+
+Codes that confirm a new address and reset a forgotten password. Without this step everything works as before: accounts by invitation, and `pigeondrop user set-password` for a forgotten password. The letters go through a mail service, not from the VPS itself: letters from a VPS mostly land in spam, and its provider may close the port.
+
+1. **The service.** Any service that gives you SMTP will do. Two with a free plan that is enough to begin with (as of January 2027; check their pages):
+
+   | | `SMTP_HOST` | `SMTP_USERNAME` | `SMTP_PASSWORD` | Free plan |
+   |---|---|---|---|---|
+   | [Resend](https://resend.com/docs/send-with-smtp) | `smtp.resend.com` | the word `resend` | an API key that may only send | 100 letters a day |
+   | [Brevo](https://developers.brevo.com/docs/smtp-integration) | `smtp-relay.brevo.com` | the login shown beside the SMTP key | an SMTP key (not the API key, not the account's password) | 300 letters a day |
+
+2. **The domain.** In the service add your domain, or better a subdomain for letters only (`mail.example.com`). It shows a few DNS records: SPF and DKIM prove that the letters are yours. Add them at your DNS provider exactly as shown, and a DMARC record if there is none: type `TXT`, name `_dmarc`, value `v=DMARC1; p=none`. Wait until the service says the domain is verified. If it offers open and click tracking, leave it off.
+3. **Before switching it on** look at the addresses that exist already: `docker exec <ID> /pigeondrop user list`. Nobody confirmed them, and from now on whoever owns an address can reset its password.
+4. **The variables.** In the server's application add `SMTP_HOST`, `SMTP_PORT` = `465`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM` = `PigeonDrop <no-reply@mail.example.com>` (an address in the verified domain), and redeploy. The log shows `email is on`.
+5. **Check it.**
+   ```bash
+   docker exec <ID> /pigeondrop mail check you@example.com
+   ```
+   `ok` means that the service took the letter; look whether it arrived and not among the spam. `sign in` in the error means a wrong name or password, `sender` or `recipient` usually a domain that is not verified yet, `i/o timeout` that outgoing connections to that port are closed (try the other one of 465 and 587).
+6. **Open registration.** `REGISTRATION=open` lets anyone with an email address register. Leave it out until you are ready for strangers on your server: see [ADR 0010](adr/0010-public-accounts-and-data-protection.md). Removing the variable closes registration again; existing accounts stay.
 
 ## Everyday operation
 

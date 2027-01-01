@@ -121,17 +121,18 @@
     $('tab-login').hidden = shown.signedIn
     $('tab-register').hidden = shown.signedIn
     $('tab-account').hidden = !shown.signedIn
-    ;['login', 'register', 'account', 'personal'].forEach(function (name) { $('tab-' + name).setAttribute('aria-pressed', String(name === view)) })
+    ;['login', 'register', 'account', 'personal'].forEach(function (name) { $('tab-' + name).setAttribute('aria-pressed', String(name === view || (name === 'login' && view === 'reset'))) })
     $('guest').hidden = shown.signedIn || view === 'personal'
     $('user').hidden = !shown.signedIn || view === 'personal'
     $('personal').hidden = view !== 'personal'
     $('login-form').hidden = view !== 'login'
+    $('reset-form').hidden = view !== 'reset'
     $('register-form').hidden = view !== 'register'
   }
 
   function showGuest() {
     shown.signedIn = false
-    showView(shown.view === 'personal' || shown.view === 'register' ? shown.view : 'login')
+    showView(shown.view === 'personal' || shown.view === 'register' || shown.view === 'reset' ? shown.view : 'login')
     state.waiting = {}
     state.boxes = {}
     clearTimeout(state.poll)
@@ -147,6 +148,33 @@
     $('account-delete-form').hidden = !open
     $('account-delete').hidden = open
     $('account-delete').setAttribute('aria-expanded', String(open))
+  }
+
+  // The two steps of the registration form, on servers that confirm the address: the code field, or everything else.
+  function showRegisterCode(email) {
+    var on = !!email
+    $('register-fields').hidden = on
+    $('register-code').hidden = !on
+    $('register-back').hidden = !on
+    $('register-code-note').textContent = on ? tr('register_code_sent', { email: email }) : ''
+    var code = $('register-form').querySelector('[name=emailCode]')
+    code.value = ''
+    code.required = on
+    if (on) code.focus()
+  }
+
+  // The same for the form that sets a new password.
+  function showResetCode(on) {
+    var form = $('reset-form')
+    $('reset-code').hidden = !on
+    form.querySelector('[name=email]').readOnly = on
+    ;['code', 'password'].forEach(function (name) {
+      form.querySelector('[name=' + name + ']').value = ''
+      form.querySelector('[name=' + name + ']').required = on
+    })
+    $('reset-submit').setAttribute('data-i18n', on ? 'reset_submit' : 'send_code')
+    $('reset-submit').textContent = on ? tr('reset_submit') : tr('send_code')
+    if (on) form.querySelector('[name=code]').focus()
   }
 
   function submit(form, send, then) {
@@ -530,8 +558,44 @@
   }, function (res) { $('login-form').reset(); showUser(res.data) })
 
   submit($('register-form'), function (f) {
-    return api('POST', '/v1/auth/register', { inviteCode: f.get('inviteCode'), email: f.get('email'), password: f.get('password'), language: lang })
-  }, function (res) { $('register-form').reset(); notice(tr('account_created'), 'ok'); showUser(res.data) })
+    return api('POST', '/v1/auth/register', { inviteCode: f.get('inviteCode'), email: f.get('email'), password: f.get('password'), language: lang, emailCode: f.get('emailCode') })
+  }, function (res) {
+    if (res.status === 202) { showRegisterCode($('register-form').querySelector('[name=email]').value); return }
+    $('register-form').reset()
+    showRegisterCode(null)
+    notice(tr('account_created'), 'ok')
+    showUser(res.data)
+  })
+  $('register-back').addEventListener('click', function () { notice(''); showRegisterCode(null) })
+
+  $('forgot').addEventListener('click', function () {
+    notice('')
+    $('reset-form').reset()
+    $('reset-form').querySelector('[name=email]').value = $('login-form').querySelector('[name=email]').value
+    showResetCode(false)
+    showView('reset')
+  })
+  $('reset-cancel').addEventListener('click', function () { notice(''); showView('login') })
+  submit($('reset-form'), function (f) {
+    if ($('reset-code').hidden) return api('POST', '/v1/auth/password/forgot', { email: f.get('email') })
+    return api('POST', '/v1/auth/password/reset', { email: f.get('email'), code: f.get('code'), password: f.get('password') })
+  }, function (res) {
+    var email = $('reset-form').querySelector('[name=email]').value
+    if (res.status === 202) { showResetCode(true); notice(tr('reset_code_sent', { email: email })); return }
+    $('reset-form').reset()
+    $('login-form').reset()
+    $('login-form').querySelector('[name=email]').value = email
+    showView('login')
+    notice(tr('password_changed'), 'ok')
+  })
+
+  // What this server offers. Until the answer comes, and if it does not, the page asks for an invitation.
+  fetch('/v1/auth/options', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null }).then(function (options) {
+    if (!options) return
+    $('register-invite').hidden = options.registration === 'open'
+    $('register-form').querySelector('[name=inviteCode]').required = options.registration !== 'open'
+    $('forgot').hidden = !options.emailCodes
+  }, function () {})
 
   submit($('lookup-form'), function (f) {
     return lookup(String(f.get('code')).trim()).then(function () { return { status: 200 } })

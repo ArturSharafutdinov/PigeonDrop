@@ -12,7 +12,7 @@ var ErrBadEmail = errors.New("not a valid email address")
 
 // NormalizeEmail returns the form an address is stored and looked up in: trimmed and lower-cased.
 // It accepts only a plain address (name@domain.tld): no display name, no spaces, a dot in the domain.
-// Whether the mailbox exists is not checked; the MVP sends no mail.
+// Whether the mailbox exists is another matter: a code sent to it finds out, on servers that send email.
 func NormalizeEmail(text string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(text))
 	if email == "" || len(email) > 254 || strings.ContainsFunc(email, func(r rune) bool {

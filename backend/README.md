@@ -26,6 +26,7 @@ The tests create a database of their own with a random name and drop it afterwar
 | `api/openapi.yaml` | **The HTTP API contract, the source of truth.** The code is generated from it |
 | `internal/api` | Generated types and routes (`make generate`); never edit by hand |
 | `internal/httpapi` | Handlers (`auth.go` sign-in and sessions; `devices.go` pairing and device tokens; `recordings.go` recordings with an owner; `telegram.go`, `transcripts.go`; `pair.go` with the `pair.*` files and audio playback are hand-written routes for the browser) and the common middleware (logs, panic recovery, JSON errors, request body limit, protection against requests from other sites) |
+| `internal/mail` | Sending letters: the SMTP client, the queue, the texts in two languages |
 | `internal/auth` | What needs neither the database nor HTTP: Argon2id password hashing, random tokens, invitation codes, e-mail and password checks, the rate limiter |
 | `internal/audio` | Parsing Ogg/Opus and the Zepp format, decoding Opus (pure Go), WAV. The recordings in `testdata/` are synthetic; `generate.mjs` says how to recreate them |
 | `internal/storage` | File storage behind an interface: a directory on disk now, possibly S3 later |
@@ -65,6 +66,7 @@ pigeondrop stt check                 # transcription: send the service (STT_URL,
 pigeondrop stt status                # transcription: the queue by state, how long the oldest waits, failures, the last error
 pigeondrop stt enqueue -missing      # queue recordings that never got into the queue (from before transcription was switched on); -max-audio 65s
 pigeondrop stt retry -failed         # return every recording that was given up on to the queue (from scratch, at the end)
+pigeondrop mail check EMAIL          # email: send a test letter through SMTP_HOST and wait for the server's answer; does not touch the database
 pigeondrop telegram check            # Telegram bot: ask Telegram (TELEGRAM_BOT_TOKEN) who the bot is and whether a webhook is set; does not touch the database
 pigeondrop telegram status           # Telegram bot: how many accounts are linked (and how many blocked the bot), the delivery queue by state, how long the oldest waits, failures
 ```
@@ -89,6 +91,11 @@ pigeondrop telegram status           # Telegram bot: how many accounts are linke
 | `STT_TIMEOUT` | `90s` | How long to wait for one answer, `1s` to `10m`. A recording's lease while the worker has it is this value plus 30 seconds |
 | `STT_MAX_ATTEMPTS` | `5` | How many counted attempts before a recording is given up on (1 to 20) |
 | `STT_MAX_AUDIO_SECONDS` | `65` | The longest recording sent to the model. The model's memory was measured up to 60 seconds; longer ones are accepted and stored but not transcribed (`too_long`) |
+| `REGISTRATION` | `invite` | `invite`: a new account needs an invitation code. `open`: anyone with an email address can register; needs `SMTP_HOST` |
+| `SMTP_HOST` | none | The mail server for the codes that confirm an address and reset a password. **Empty: no email**, addresses are not confirmed and only the operator can set a new password |
+| `SMTP_PORT` | `587` | `465`: TLS from the start; any other: STARTTLS, and without it nothing is sent (except to a server on this machine) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | none | The sign-in, both or neither. The password is printed nowhere |
+| `MAIL_FROM` | none | The sender, `PigeonDrop <no-reply@example.com>`. Required with `SMTP_HOST` |
 | `TELEGRAM_BOT_TOKEN` | none | The bot's token from @BotFather. **Empty: the Telegram bot is off** (no section on the page, nothing is sent). It is printed nowhere, not even in the message that it is wrong |
 | `TELEGRAM_API_URL` | `https://api.telegram.org` | The Bot API address (`scheme://host[:port]`) for tests or your own Bot API server. Cannot be set without a token (a typo) |
 | `TELEGRAM_WAIT` | `3m` | How long a recording waits for its transcript before being sent to Telegram (`1s` to `30m`); if it is not ready it goes without text |
@@ -102,7 +109,15 @@ Recordings are in `STORAGE_DIR/messages`. The log goes to stdout as JSON.
 
 The requests are described in `api/openapi.yaml`. This is what it does not say: how it works and how to use it.
 
-**Registration is by invitation only.** The operator creates a code with `pigeondrop invite create` and gives it to the person, who registers with `POST /v1/auth/register` (code, e-mail, password). A code is single-use and lives a week by default. Only its hash is in the database, so a copy of the database yields no working invitation. The code is spent in the same transaction that creates the user: an error (e-mail taken, weak password) does not burn it, and if two people come with one code at once, only one gets an account.
+**Registration is by invitation** unless `REGISTRATION=open`. The operator creates a code with `pigeondrop invite create` and gives it to the person, who registers with `POST /v1/auth/register` (code, e-mail, password). A code is single-use and lives a week by default. Only its hash is in the database, so a copy of the database yields no working invitation. The code is spent in the same transaction that creates the user: an error (e-mail taken, weak password) does not burn it, and if two people come with one code at once, only one gets an account.
+
+**Confirming the address.** With `SMTP_HOST` set, every new address is confirmed first, with or without an invitation. The same request is made twice: without `emailCode` it creates nothing, sends a code and answers 202; with it, it creates the account. So there are no unconfirmed accounts to clean up, and the server keeps nothing of the first request but the code's hash, in particular no password that somebody else could have chosen for the address. The invitation is spent at the end. An address that already has an account gets the same 202 and a letter saying so, without a code.
+
+**A forgotten password.** `POST /v1/auth/password/forgot` sends a code, `POST /v1/auth/password/reset` sets the new password with it, ends every session and lifts the sign-in lock of that address. Watches stay paired. The answer does not depend on whether the address has an account, and neither does the time it takes: the look into the database is made by the background worker that sends the letter. Accounts made before email was switched on have addresses that nobody confirmed: if one was mistyped, whoever owns that address can reset its password, so check `pigeondrop user list` before switching email on.
+
+**The codes** (`email_codes`) are eight letters, valid for an hour, one per address and purpose (a new one replaces the old), stored as a hash, used once. The page takes the code in the same tab, so a person who is in the middle of pairing a watch does not lose it; for the same reason the letters have no links. Limits: 3 letters an hour to one address, 10 from one sender, 200 in all; 10 wrong codes an hour from one sender and 50 tries of one code; with open registration 5 new accounts a day from one sender.
+
+**Sending** (`internal/mail`) goes through a queue in memory, one letter at a time, up to three attempts; on shutdown the server finishes the queue for up to 10 seconds. A letter that could not be sent is an error in the log, without the address, and the person asks again. The answer to the person cannot say that sending failed, since that would tell who has an account.
 
 **The first user.** Needs an invitation too, so after the first start run `pigeondrop invite create` on the server. The image has no shell and needs none: `docker exec <container> /pigeondrop invite create` (for a password: `docker exec -it <container> /pigeondrop user set-password email`). Coolify's terminal does not do for this: the image has no `sh`.
 
@@ -120,7 +135,7 @@ The requests are described in `api/openapi.yaml`. This is what it does not say: 
 
 **HTTPS only.** With `COOKIE_SECURE` on (the default) every answer carries `Strict-Transport-Security: max-age=31536000`: a browser that has been here once does not open this host over plain http for a year. Subdomains are not affected.
 
-**What is missing:** e-mails (e-mail confirmation, password reset: the operator resets with `user set-password`), changing the e-mail or language, listing and revoking individual sessions, sign-in through third-party services.
+**What is missing:** a letter that tells a person their password was changed, changing the e-mail or language, listing and revoking individual sessions, sign-in through third-party services.
 
 ## Watches: pairing and device tokens (`/v1/device/*`, `/v1/devices`)
 

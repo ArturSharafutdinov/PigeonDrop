@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -66,6 +67,18 @@ type Config struct {
 	TelegramWait time.Duration
 	// TelegramTimeout limits one call to the Bot API (a long poll adds its own wait).
 	TelegramTimeout time.Duration
+
+	// SMTPHost is the mail server that the codes for registration and password reset are sent through. Empty turns
+	// email off: addresses are not confirmed, and only the operator can set a new password.
+	SMTPHost string
+	// SMTPPort 465 means TLS from the start, any other port STARTTLS.
+	SMTPPort int
+	// SMTPUsername and SMTPPassword sign in to it. The password is a secret and is never printed.
+	SMTPUsername, SMTPPassword string
+	// MailFrom is the sender, "Name <address>" or just the address.
+	MailFrom string
+	// OpenRegistration lets people register without an invitation. It needs email, which confirms their address.
+	OpenRegistration bool
 }
 
 // telegramToken is the shape of a bot token: the bot's number, a colon, then the secret part.
@@ -101,6 +114,8 @@ func Load(getenv func(string) string) (Config, error) {
 
 		TelegramWait:    3 * time.Minute,
 		TelegramTimeout: 30 * time.Second,
+
+		SMTPPort: 587,
 	}
 
 	if c.DatabaseURL == "" {
@@ -241,6 +256,40 @@ func Load(getenv func(string) string) (Config, error) {
 		} else {
 			c.TelegramTimeout = d
 		}
+	}
+
+	c.SMTPHost = strings.TrimSpace(getenv("SMTP_HOST"))
+	c.SMTPUsername, c.SMTPPassword = strings.TrimSpace(getenv("SMTP_USERNAME")), strings.TrimSpace(getenv("SMTP_PASSWORD"))
+	c.MailFrom = strings.TrimSpace(getenv("MAIL_FROM"))
+	if strings.ContainsAny(c.SMTPHost, "/:@ ") {
+		bad("SMTP_HOST must be a host name without a scheme or a port, got %q", c.SMTPHost)
+	}
+	if v := strings.TrimSpace(getenv("SMTP_PORT")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 65535 {
+			bad("SMTP_PORT must be a number from 1 to 65535, got %q", v)
+		} else {
+			c.SMTPPort = n
+		}
+	}
+	if (c.SMTPUsername == "") != (c.SMTPPassword == "") {
+		bad("SMTP_USERNAME and SMTP_PASSWORD go together: one of them is not set")
+	}
+	switch from, err := mail.ParseAddress(c.MailFrom); {
+	case c.SMTPHost == "" && (c.SMTPUsername != "" || c.SMTPPassword != "" || c.MailFrom != ""):
+		bad("SMTP_USERNAME, SMTP_PASSWORD or MAIL_FROM is set but SMTP_HOST is not: no email would be sent")
+	case c.SMTPHost != "" && (err != nil || !strings.Contains(from.Address, "@")):
+		bad("MAIL_FROM must be the sender of the emails, like PigeonDrop <no-reply@example.com>, got %q", c.MailFrom)
+	}
+	switch v := strings.ToLower(strings.TrimSpace(getenv("REGISTRATION"))); v {
+	case "", "invite":
+	case "open":
+		if c.SMTPHost == "" {
+			bad("REGISTRATION=open needs SMTP_HOST: an address is confirmed by email before it gets an account")
+		}
+		c.OpenRegistration = true
+	default:
+		bad("REGISTRATION must be invite or open, got %q", v)
 	}
 
 	// ALLOWED_ORIGINS: see Config.AllowedOrigins - the CSRF check's list, not CORS.
