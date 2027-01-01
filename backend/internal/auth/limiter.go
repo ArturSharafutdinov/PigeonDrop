@@ -75,6 +75,19 @@ func (l *Limiter) Reset(key string) {
 	delete(l.entries, key)
 }
 
+// Purge forgets every key whose window has passed. The keys are people's addresses, so a server calls this now and then:
+// without it an address would stay until somebody else fails.
+func (l *Limiter) Purge() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	for k, e := range l.entries {
+		if now.Sub(e.since) >= l.window {
+			delete(l.entries, k)
+		}
+	}
+}
+
 // purge drops expired entries (at most once a window, or when full) and, if a flood still fills the
 // map, arbitrary ones down to 90% of the limit, so the sweep runs once per thousands of failures and not
 // on every one. Forgetting a key only ever lets someone try again, never locks anyone out.

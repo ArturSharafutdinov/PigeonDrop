@@ -100,6 +100,8 @@ type Server struct {
 	OpenRegistration bool
 	// MaxAccounts ends open registration at that many accounts (0: never); then the server asks for an invitation again.
 	MaxAccounts int
+	// PrivacyURL is where people read what happens to their data, {lang} standing for en or ru. Empty: no link.
+	PrivacyURL string
 
 	// userCodes draws the short code of a pairing; nil means auth.NewUserCode. Tests replace it to force collisions.
 	userCodes func() (display, canonical string, err error)

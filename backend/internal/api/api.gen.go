@@ -248,6 +248,9 @@ type AuthOptions struct {
 	// EmailCodes Whether this server sends email. If so, a new address is confirmed with a code, and a forgotten password can be reset.
 	EmailCodes bool `json:"emailCodes"`
 
+	// PrivacyUrl Where to read what happens to people's data, if the operator has set it. `{lang}` in it stands for `en` or `ru`.
+	PrivacyUrl *string `json:"privacyUrl,omitempty"`
+
 	// Registration Whether an invitation code is needed.
 	Registration AuthOptionsRegistration `json:"registration"`
 }

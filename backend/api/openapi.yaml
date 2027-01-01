@@ -971,6 +971,9 @@ components:
         emailCodes:
           type: boolean
           description: Whether this server sends email. If so, a new address is confirmed with a code, and a forgotten password can be reset.
+        privacyUrl:
+          type: string
+          description: Where to read what happens to people's data, if the operator has set it. `{lang}` in it stands for `en` or `ru`.
     ForgotPasswordRequest:
       type: object
       required: [email]

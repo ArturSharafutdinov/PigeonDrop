@@ -36,13 +36,15 @@ Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/
 
 The texts in `docs/store/` have blanks for what only the operator knows: `{{SUPPORT_EMAIL}}`, `{{OPERATOR}}`, `{{HOSTING}}`, `{{SERVER_COUNTRY}}`, `{{MAIL_SERVICE}}`, `{{BACKUP_PLACE}}`, `{{LOG_RETENTION}}` (how long Docker keeps the server's log), `{{DATE}}`. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
 
-They promise things that are true only when the server is set up for them. Before they are published:
+The statement was written from the code on 2027-01-01. A change to what the server stores, logs or sends on has to change it too, in both languages. It has **not been checked by a lawyer**.
+
+The texts promise things that are true only when the server is set up for them. Before they are published:
 
 - `ENCRYPTION_KEY` is set, what was stored before is encrypted too, and `pigeondrop encryption check` can read everything ([deployment.md](deployment.md), step 12).
 - The backups are kept for 30 days and older ones are pruned ([tools/backup](../tools/backup/README.md)).
 - Email works and `REGISTRATION=open` is set; otherwise nobody from the store can make an account.
 - The reverse proxy writes no access log, or the statement says that it keeps addresses, and for how long.
-- People can read the statement where they register. The `/pair` page does not show it yet.
+- `PRIVACY_URL` points to the published statement, so that the `/pair` page shows it to whoever registers (the server does not open registration without it). The files themselves will do: `https://github.com/ArturSharafutdinov/PigeonDrop/blob/main/docs/store/privacy.{lang}.md`.
 
 Screenshots are made from a complete run of the device lab on the version that is submitted:
 

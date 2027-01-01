@@ -61,7 +61,7 @@ console.log('3. the listing')
     ok(own.every((name) => { const alpha = alphaOf(fs.readFileSync(new URL('screenshots/' + name, dir))); return alpha.length === 360 && alpha[0].length === 360 && isCircle(alpha, 180) }), '...360 x 360, a circle, transparent outside')
   }
   // A blank that is in one language only is a sentence that was changed in one language only.
-  const blanks = (name) => fs.readFileSync(new URL(name, dir), 'utf8').split('\n').slice(4).join('\n').match(/\{\{\w+\}\}/g).sort().join()
+  const blanks = (name) => fs.readFileSync(new URL(name, dir), 'utf8').match(/\{\{\w+\}\}/g).sort().join()
   for (const text of ['listing', 'privacy']) ok(blanks(text + '.en.md') === blanks(text + '.ru.md'), `${text}: the same blanks in both languages`) }
 
 process.exit(failures ? 1 : 0)

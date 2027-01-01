@@ -8,6 +8,7 @@
   var TEXTS = window.PAIR_TEXTS
   var relay = window.PairRelay // checking and sealing for the Personal server tab (pair.relay.js)
   var LANG_KEY = 'pigeondrop.lang'
+  var privacyUrl = '' // the operator's privacy statement; set when the options arrive
   var lang = 'en'
   var chosen = false // the person picked a language with the EN / RU buttons (kept in this browser)
 
@@ -38,6 +39,15 @@
     $('lang-en').setAttribute('aria-pressed', String(lang === 'en'))
     $('lang-ru').setAttribute('aria-pressed', String(lang === 'ru'))
     showPersonalTexts()
+    showPrivacyLinks()
+  }
+
+  // The operator's privacy statement, in the page's language; hidden when the server names none.
+  function showPrivacyLinks() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-privacy]'), function (node) {
+      node.hidden = !privacyUrl
+      if (privacyUrl) node.querySelector('a').href = privacyUrl.replace(/\{lang\}/g, lang)
+    })
   }
 
   // Switches the page's language. refresh: redraw what was loaded from the server (the lists, the Telegram line), which
@@ -601,6 +611,8 @@
       $('register-invite').hidden = options.registration === 'open'
       $('register-form').querySelector('[name=inviteCode]').required = options.registration !== 'open'
       $('forgot').hidden = !options.emailCodes
+      privacyUrl = options.privacyUrl || ''
+      showPrivacyLinks()
     }, function () {})
   }
   loadOptions()
