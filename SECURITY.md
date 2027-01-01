@@ -24,6 +24,7 @@ So that you know what to test, and what to expect:
 - **Watches** are paired with an account by the OAuth 2.0 device authorization grant (RFC 8628) and then carry a revocable device token; a revoked token is refused at once.
 - **Web:** state-changing requests pass a cross-origin check (CSRF); the pairing page has a strict Content-Security-Policy (no inline code, no third-party hosts) and builds its page from text, never from markup.
 - **Data:** every recording belongs to one account; files are stored under server-chosen names; uploads, recordings and archive downloads are size-limited; an account's storage is capped.
+- **Encryption at rest** (when the operator sets `ENCRYPTION_KEY`): recordings and transcripts are encrypted with AES-256-GCM under a random key for each account, which is stored encrypted with a master key from the environment. A copy of the disk, the database or a backup does not open without it, and one person's data cannot be passed off as another's. It is not end-to-end encryption: the operator, or somebody who controls the running server, can read recordings. Email addresses, times and sizes are not encrypted.
 - **Speech recognition:** the service refuses requests without its token (compared in constant time), takes one recording at a time and runs in its own container with a memory limit.
 - **Supply chain:** the dependencies are pinned and updated by Dependabot, `govulncheck`, `npm audit`, gitleaks and shellcheck run in CI, and the container images are pinned by digest.
 

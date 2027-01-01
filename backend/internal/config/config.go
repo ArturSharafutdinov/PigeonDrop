@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ArturSharafutdinov/PigeonDrop/backend/internal/seal"
 )
 
 type Config struct {
@@ -79,6 +81,12 @@ type Config struct {
 	MailFrom string
 	// OpenRegistration lets people register without an invitation. It needs email, which confirms their address.
 	OpenRegistration bool
+
+	// EncryptionKey is the master key that recordings and transcripts are encrypted under (see internal/seal); nil turns
+	// encryption off. Losing it loses every recording.
+	EncryptionKey []byte
+	// EncryptionKeyPrevious is the key before it, while the master key is being replaced.
+	EncryptionKeyPrevious []byte
 }
 
 // telegramToken is the shape of a bot token: the bot's number, a colon, then the secret part.
@@ -290,6 +298,19 @@ func Load(getenv func(string) string) (Config, error) {
 		c.OpenRegistration = true
 	default:
 		bad("REGISTRATION must be invite or open, got %q", v)
+	}
+
+	for name, key := range map[string]*[]byte{"ENCRYPTION_KEY": &c.EncryptionKey, "ENCRYPTION_KEY_PREVIOUS": &c.EncryptionKeyPrevious} {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			parsed, err := seal.ParseKey(v)
+			if err != nil {
+				bad("%s %w", name, err)
+			}
+			*key = parsed
+		}
+	}
+	if c.EncryptionKey == nil && c.EncryptionKeyPrevious != nil {
+		bad("ENCRYPTION_KEY_PREVIOUS is set but ENCRYPTION_KEY is not")
 	}
 
 	// ALLOWED_ORIGINS: see Config.AllowedOrigins - the CSRF check's list, not CORS.

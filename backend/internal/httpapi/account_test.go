@@ -28,6 +28,7 @@ func (e *testEnv) exec(t testing.TB, query string, args ...any) {
 // from the database, so that one added later without ON DELETE CASCADE, or without a row here, is noticed.
 func TestDeletingAnAccountLeavesNothingOfItAndNothingOfOthersIsTouched(t *testing.T) {
 	e := newEnv(t)
+	e.encrypt(t, 1)
 	recording := fixture(t, "tone.zepp")
 	type person struct {
 		cookie *http.Cookie

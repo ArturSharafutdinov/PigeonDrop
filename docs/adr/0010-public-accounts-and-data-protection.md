@@ -10,8 +10,8 @@ Status: **accepted** in the main points, 2027-01-01, and being built; what is do
 |---|---|
 | Deleting an account; backups for 30 days | built; the retention is changed by the operator in Backrest |
 | Email: confirmation, password reset; `REGISTRATION=open` | built and switched off: the operator sets up a mail service ([deployment.md](../deployment.md), step 11), and registration opens last. Instead of unconfirmed accounts that expire after 24 hours, an account is not created until its address is confirmed |
-| Encryption of recordings and transcripts | next |
-| Fair queue and the limits | to do, before registration opens |
+| Encryption of recordings and transcripts | built and off until the operator sets `ENCRYPTION_KEY` ([deployment.md](../deployment.md), step 12). Not behind `storage.Store` as proposed: a file's name does not tell whose it is, so the code that reads or writes a recording passes the account |
+| Fair queue and the limits | next, before registration opens |
 
 The rest is the proposal as it was written. Every number that is not marked otherwise is an estimate.
 

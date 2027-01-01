@@ -49,21 +49,22 @@ func (q *Queries) ClaimTranscription(ctx context.Context, arg ClaimTranscription
 
 const completeTranscription = `-- name: CompleteTranscription :execrows
 UPDATE transcriptions
-SET state = 'done', text = $1::text, language = $2, engine = $3::text,
-    audio_ms = $4::integer, stt_ms = $5::integer, finished_at = $6::timestamptz,
+SET state = 'done', text = $1::text, text_encrypted = $2::boolean, language = $3, engine = $4::text,
+    audio_ms = $5::integer, stt_ms = $6::integer, finished_at = $7::timestamptz,
     locked_until = NULL, error_code = NULL, last_error = NULL
-WHERE message_id = $7 AND state = 'running' AND attempts = $8
+WHERE message_id = $8 AND state = 'running' AND attempts = $9
 `
 
 type CompleteTranscriptionParams struct {
-	Text      string
-	Language  *string
-	Engine    string
-	AudioMs   int32
-	SttMs     int32
-	Now       time.Time
-	MessageID uuid.UUID
-	Attempt   int32
+	Text          string
+	TextEncrypted bool
+	Language      *string
+	Engine        string
+	AudioMs       int32
+	SttMs         int32
+	Now           time.Time
+	MessageID     uuid.UUID
+	Attempt       int32
 }
 
 // Stores the text. Only the worker that took this attempt can: if the lease ran out and another worker took the
@@ -71,6 +72,7 @@ type CompleteTranscriptionParams struct {
 func (q *Queries) CompleteTranscription(ctx context.Context, arg CompleteTranscriptionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeTranscription,
 		arg.Text,
+		arg.TextEncrypted,
 		arg.Language,
 		arg.Engine,
 		arg.AudioMs,
@@ -239,7 +241,7 @@ func (q *Queries) FailTranscription(ctx context.Context, arg FailTranscriptionPa
 }
 
 const getOwnTranscription = `-- name: GetOwnTranscription :one
-SELECT t.state, t.text, t.language, t.engine, t.finished_at, t.error_code
+SELECT t.state, t.text, t.text_encrypted, t.language, t.engine, t.finished_at, t.error_code
 FROM transcriptions t
 JOIN messages m ON m.id = t.message_id
 WHERE t.message_id = $1 AND m.user_id = $2
@@ -251,12 +253,13 @@ type GetOwnTranscriptionParams struct {
 }
 
 type GetOwnTranscriptionRow struct {
-	State      string
-	Text       *string
-	Language   *string
-	Engine     *string
-	FinishedAt *time.Time
-	ErrorCode  *string
+	State         string
+	Text          *string
+	TextEncrypted bool
+	Language      *string
+	Engine        *string
+	FinishedAt    *time.Time
+	ErrorCode     *string
 }
 
 // What a person may see of one of their own recordings' transcription: no row when the recording is not theirs or
@@ -267,6 +270,7 @@ func (q *Queries) GetOwnTranscription(ctx context.Context, arg GetOwnTranscripti
 	err := row.Scan(
 		&i.State,
 		&i.Text,
+		&i.TextEncrypted,
 		&i.Language,
 		&i.Engine,
 		&i.FinishedAt,
@@ -277,7 +281,7 @@ func (q *Queries) GetOwnTranscription(ctx context.Context, arg GetOwnTranscripti
 
 const getTranscription = `-- name: GetTranscription :one
 SELECT message_id, state, attempts, run_after, locked_until, enqueued_at, started_at, finished_at,
-       text, language, engine, audio_ms, stt_ms, error_code, last_error
+       text, language, engine, audio_ms, stt_ms, error_code, last_error, text_encrypted
 FROM transcriptions
 WHERE message_id = $1
 `
@@ -301,16 +305,18 @@ func (q *Queries) GetTranscription(ctx context.Context, messageID uuid.UUID) (Tr
 		&i.SttMs,
 		&i.ErrorCode,
 		&i.LastError,
+		&i.TextEncrypted,
 	)
 	return i, err
 }
 
 const getTranscriptionSubject = `-- name: GetTranscriptionSubject :one
-SELECT id, duration_ms, has_wav FROM messages WHERE id = $1
+SELECT id, user_id, duration_ms, has_wav FROM messages WHERE id = $1
 `
 
 type GetTranscriptionSubjectRow struct {
 	ID         uuid.UUID
+	UserID     uuid.UUID
 	DurationMs *int32
 	HasWav     bool
 }
@@ -319,7 +325,12 @@ type GetTranscriptionSubjectRow struct {
 func (q *Queries) GetTranscriptionSubject(ctx context.Context, id uuid.UUID) (GetTranscriptionSubjectRow, error) {
 	row := q.db.QueryRow(ctx, getTranscriptionSubject, id)
 	var i GetTranscriptionSubjectRow
-	err := row.Scan(&i.ID, &i.DurationMs, &i.HasWav)
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DurationMs,
+		&i.HasWav,
+	)
 	return i, err
 }
 

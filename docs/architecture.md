@@ -188,10 +188,11 @@ What has nothing to do with recordings was moved out of the app into `zepp-link/
 | `internal/auth` | Argon2id hashing, token and code generation (everything secret is stored as a SHA-256 hash). |
 | `internal/audio` | Reads standard Ogg/Opus (checks page checksums, bounds and the number of channels) and the old raw Zepp format (told apart by the first bytes), writes `.wav`. |
 | `internal/storage`, `internal/db`, `migrations/` | Recordings on disk (`STORAGE_DIR`) and PostgreSQL (goose migrations, sqlc queries). |
+| `internal/seal` | Encrypts recordings and transcripts before they are stored, with a key for each account; the background pass over older ones. |
 | `internal/transcribe` | The transcription queue and its worker; calls the speech service. |
 | `internal/telegram` | The bot (long polling), account linking by a one-time link, and the delivery queue and worker. |
 | `internal/supervise` | Restarts a background loop with a pause when it panics. |
-| `cmd/pigeondrop` | `serve` plus operator commands (`invite`, `user`, `stt`, `telegram`, `healthcheck`, `version`). |
+| `cmd/pigeondrop` | `serve` plus operator commands (`invite`, `user`, `stt`, `telegram`, `mail`, `encryption`, `healthcheck`, `version`). |
 
 ### Speech service (`stt/`)
 
@@ -227,6 +228,8 @@ Two other answers to an upload matter: `413` (recording too large: skipped like 
 
 **The microphone permission** (`device:os.mic`) was found by the runtime error `Permission Denied device:os.mic`; the documentation has named it since.
 
+**Encryption is on the server, not end to end.** Recognition and Telegram need the sound, so the server has to be able to open it. What is encrypted is what lies still: files, transcripts, and therefore the backups. The key for each account is random and stored encrypted with a master key that is only in the environment, so replacing the master key does not touch the recordings. The code that encrypts takes the account and the recording explicitly and is called where a recording is read or written, rather than hidden behind `storage.Store`: a file's name does not tell whose it is, and that is part of what is authenticated. Inside a database transaction nothing may ask for an account's key for the first time (it would take a second connection from the pool while holding the first); fetch it before. Details: [`backend/README.md`](../backend/README.md#encryption), reasons: [ADR 0010](adr/0010-public-accounts-and-data-protection.md).
+
 More of these, each with how it was found, are in [`.claude/skills/zeppos/references/gotchas.md`](../.claude/skills/zeppos/references/gotchas.md).
 
 ## 7. Data model
@@ -236,6 +239,7 @@ erDiagram
     users ||--o{ sessions : has
     users ||--o{ devices : owns
     users ||--o{ messages : owns
+    users ||--o| account_keys : "data is encrypted with"
     users ||--o| telegram_links : "may link one chat"
     users ||--o{ telegram_link_codes : creates
     users |o--o{ invitations : "used one"
@@ -263,6 +267,12 @@ erDiagram
         text format "ogg-opus or zepp"
         int duration_ms
         bool has_wav
+        bool encrypted "the file"
+    }
+    account_keys {
+        uuid user_id PK
+        bytea wrapped_key "encrypted with the master key"
+        bytea master_id "which master key"
     }
     transcriptions {
         uuid message_id PK
@@ -270,7 +280,8 @@ erDiagram
         int attempts
         timestamptz run_after
         timestamptz locked_until
-        text text
+        text text "base64 when encrypted"
+        bool text_encrypted
     }
     telegram_deliveries {
         uuid message_id PK
@@ -282,7 +293,7 @@ erDiagram
 
 `email_codes` (codes sent by email, by purpose and address) stands alone: a new account does not exist yet when its code is sent.
 
-Everything secret (session tokens, codes sent by email, device tokens, invitation codes, device codes, Telegram link codes) is stored as a SHA-256 hash. A recording's row, its transcription entry and its delivery entry go together: deleting a recording, or the storage limit pushing it out, removes all three.
+Everything secret (session tokens, codes sent by email, device tokens, invitation codes, device codes, Telegram link codes) is stored as a SHA-256 hash; the accounts' keys, which have to be read back, are encrypted with the master key. A recording's row, its transcription entry and its delivery entry go together: deleting a recording, or the storage limit pushing it out, removes all three.
 
 ## 8. Background queues
 

@@ -30,6 +30,7 @@ The tests create a database of their own with a random name and drop it afterwar
 | `internal/auth` | What needs neither the database nor HTTP: Argon2id password hashing, random tokens, invitation codes, e-mail and password checks, the rate limiter |
 | `internal/audio` | Parsing Ogg/Opus and the Zepp format, decoding Opus (pure Go), WAV. The recordings in `testdata/` are synthetic; `generate.mjs` says how to recreate them |
 | `internal/storage` | File storage behind an interface: a directory on disk now, possibly S3 later |
+| `internal/seal` | Encryption of recordings and transcripts: the accounts' keys, the background pass over what was stored before, the check |
 | `internal/transcribe` | Transcription: the client of the speech service (`stt/`), the queue in PostgreSQL and the worker that takes recordings one at a time |
 | `internal/telegram` | The Telegram bot: the Bot API client (`client.go`: errors by kind, the token never reaches an error text), linking a chat to an account and the bot's commands (`bot.go`), one-time codes (`link.go`), the delivery queue and its worker (`deliver.go`), the "Seen" and "Undo" buttons and the delayed deletion (`seen.go`), the replies in two languages (`texts.go`) |
 | `internal/supervise` | Runs a background loop and restarts it, after a pause, when it panics |
@@ -67,6 +68,9 @@ pigeondrop stt status                # transcription: the queue by state, how lo
 pigeondrop stt enqueue -missing      # queue recordings that never got into the queue (from before transcription was switched on); -max-audio 65s
 pigeondrop stt retry -failed         # return every recording that was given up on to the queue (from scratch, at the end)
 pigeondrop mail check EMAIL          # email: send a test letter through SMTP_HOST and wait for the server's answer; does not touch the database
+pigeondrop encryption new-key        # encryption: print a new ENCRYPTION_KEY; stores nothing, needs no settings
+pigeondrop encryption status         # encryption: whether the key is the right one, how many recordings and transcripts are encrypted
+pigeondrop encryption check          # encryption: open every recording and transcript and name the ones that cannot be read; changes nothing
 pigeondrop telegram check            # Telegram bot: ask Telegram (TELEGRAM_BOT_TOKEN) who the bot is and whether a webhook is set; does not touch the database
 pigeondrop telegram status           # Telegram bot: how many accounts are linked (and how many blocked the bot), the delivery queue by state, how long the oldest waits, failures
 ```
@@ -96,6 +100,8 @@ pigeondrop telegram status           # Telegram bot: how many accounts are linke
 | `SMTP_PORT` | `587` | `465`: TLS from the start; any other: STARTTLS, and without it nothing is sent (except to a server on this machine) |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | none | The sign-in, both or neither. The password is printed nowhere |
 | `MAIL_FROM` | none | The sender, `PigeonDrop <no-reply@example.com>`. Required with `SMTP_HOST` |
+| `ENCRYPTION_KEY` | none | The master key, 64 hexadecimal digits (`pigeondrop encryption new-key`). **Empty: recordings and transcripts are stored in the clear.** Once set it has to stay: **losing it loses every recording**. It is printed nowhere. See [Encryption](#encryption) |
+| `ENCRYPTION_KEY_PREVIOUS` | none | The master key before it, only while the key is being replaced |
 | `TELEGRAM_BOT_TOKEN` | none | The bot's token from @BotFather. **Empty: the Telegram bot is off** (no section on the page, nothing is sent). It is printed nowhere, not even in the message that it is wrong |
 | `TELEGRAM_API_URL` | `https://api.telegram.org` | The Bot API address (`scheme://host[:port]`) for tests or your own Bot API server. Cannot be set without a token (a typo) |
 | `TELEGRAM_WAIT` | `3m` | How long a recording waits for its transcript before being sent to Telegram (`1s` to `30m`); if it is not ready it goes without text |
@@ -169,6 +175,17 @@ Only a device with a token uploads: `POST /v1/messages { messageId, audio }`. Ev
 - **Upload limits.** A recording is at most 512 KiB (a minute of audio is about 140 KiB): larger gets `413` with the code `payload_too_large`; the request body is limited the same way (about 770 KB instead of the general 8 MiB). A device may upload at most 60 recordings an hour (every request counts, repeats too): beyond that `429` and `Retry-After`. It protects against a looping watch and a stolen token; without it the automatic deletion below would let them push real recordings out with junk. The counter is in the process's memory, like the other limiters.
 - **Account storage: 100 MiB**, changed with `STORAGE_ACCOUNT_BYTES`. Only the originals' files count (the sum of `bytes_received`, computed in the database, not kept as a counter). A new recording is always accepted: if it does not fit, the account's oldest recordings are deleted (the row and the file) just enough for it to fit. All this (the insert, deleting old ones, counting) happens in one transaction under a lock on the user's row, so parallel uploads from several watches cannot exceed the limit; the files of deleted rows are erased after the commit (a failure in between leaves extra files, never rows without files). The answer to an upload carries `storage` (`ok`, `nearly_full` from 90%, `full` if something had to be deleted) and `pruned`; the watch warns the person from it. The server cannot write to the watch by itself. A person frees space by deleting recordings one by one or with the *Delete all recordings* button (`DELETE /v1/messages`); usage is shown on the page and in `GET /v1/storage`.
 - The Node prototype's routes without `/v1` (`/messages`, `/accounts`, `/setup`, `/uploads`) were removed on 2026-10-04, and the tables `accounts` and `processed_uploads` are dropped by migration `00009`. Dropping is irreversible, so it **refuses to run while either table has a row** (the message names the table; the migration is one transaction, nothing is erased, and the server stays on the previous version). Look at them on the server before it is deployed (through the PostgreSQL container, as in `tools/backup/README.md`): `docker exec -i <postgres> sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -h 127.0.0.1 -d pigeondrop -c "SELECT (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM processed_uploads) AS processed_uploads"'` (both zero: safe). If there are rows and they are not needed, delete them by hand and the migration will pass.
+
+## Encryption
+
+With `ENCRYPTION_KEY` set, recordings and transcripts are encrypted before they are stored and opened when they are needed (playback, the archive, recognition, Telegram). Nothing changes for the person, the watch or the API. What it protects: a copy of the disk, of the database or of a backup is useless without the key. What it does **not** protect against: somebody who controls the running server, which has the key. Email addresses, times, sizes and the Telegram chat stay readable.
+
+- **Keys.** Every account has a random 256-bit key (`account_keys`), stored encrypted with the master key, which is only in the environment. It goes with the account. Data is encrypted with AES-256-GCM; the ids of the account and the recording and the kind of data are authenticated with it, so a file or a text put in the place of another does not open.
+- **Format.** `PDSEAL`, two bytes of version, a 12-byte nonce, the encrypted data and its 16-byte tag: a file is 36 bytes longer than the recording. `bytes_received` and the storage limit count the recording itself. A transcript is the same in base64 in `transcriptions.text`, with `text_encrypted` beside it.
+- **What was stored before** is encrypted by a background pass, at start and then every hour (a version that is being replaced may still store something the old way). Until then both forms are readable. A file it cannot read is logged and left alone. The pass locks the recording's row while it replaces the file, so a recording deleted meanwhile does not come back.
+- **A wrong or missing key** stops the server at start, with the reason in the log, as soon as there is at least one account key in the database. Encryption therefore cannot be switched off by removing the variable.
+- **Replacing the master key.** Set the new one as `ENCRYPTION_KEY` and the old one as `ENCRYPTION_KEY_PREVIOUS`, restart, wait for `ENCRYPTION_KEY_PREVIOUS can be removed` in the log, and remove it. Only the small account keys are encrypted again, not the recordings. Keep the old key as long as there are backups from its time.
+- **A transcript that cannot be opened** shows as failed, and the rest of the list stays; a recording that cannot be opened answers 500, and recognition and Telegram give up on it at once (`file_missing`). All of it is in the log without any of the content.
 
 ## Transcription (the queue)
 

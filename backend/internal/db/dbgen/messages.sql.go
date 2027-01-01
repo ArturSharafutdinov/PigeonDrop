@@ -139,8 +139,8 @@ func (q *Queries) GetMessageByClientID(ctx context.Context, arg GetMessageByClie
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO messages (id, user_id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO messages (id, user_id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at, encrypted)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (device_id, client_message_id) DO NOTHING
 RETURNING id, device_id, client_message_id, format, bytes_received, duration_ms, has_wav, received_at
 `
@@ -155,6 +155,7 @@ type InsertMessageParams struct {
 	DurationMs      *int32
 	HasWav          bool
 	ReceivedAt      time.Time
+	Encrypted       bool
 }
 
 type InsertMessageRow struct {
@@ -180,6 +181,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 		arg.DurationMs,
 		arg.HasWav,
 		arg.ReceivedAt,
+		arg.Encrypted,
 	)
 	var i InsertMessageRow
 	err := row.Scan(
@@ -196,7 +198,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 }
 
 const listMessageFiles = `-- name: ListMessageFiles :many
-SELECT m.id, m.received_at, t.text AS transcript_text
+SELECT m.id, m.received_at, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted
 FROM messages m
 LEFT JOIN transcriptions t ON t.message_id = m.id AND t.state = 'done'
 WHERE m.user_id = $1
@@ -204,9 +206,10 @@ ORDER BY m.received_at, m.id
 `
 
 type ListMessageFilesRow struct {
-	ID             uuid.UUID
-	ReceivedAt     time.Time
-	TranscriptText *string
+	ID                  uuid.UUID
+	ReceivedAt          time.Time
+	TranscriptText      *string
+	TranscriptEncrypted bool
 }
 
 // Every message of the user, oldest first, for the archive of all recordings: only what is needed to find and
@@ -220,7 +223,12 @@ func (q *Queries) ListMessageFiles(ctx context.Context, userID uuid.UUID) ([]Lis
 	var items []ListMessageFilesRow
 	for rows.Next() {
 		var i ListMessageFilesRow
-		if err := rows.Scan(&i.ID, &i.ReceivedAt, &i.TranscriptText); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReceivedAt,
+			&i.TranscriptText,
+			&i.TranscriptEncrypted,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -233,7 +241,7 @@ func (q *Queries) ListMessageFiles(ctx context.Context, userID uuid.UUID) ([]Lis
 
 const listMessages = `-- name: ListMessages :many
 SELECT m.id, m.device_id, d.name AS device_name, m.client_message_id, m.bytes_received, m.duration_ms, m.has_wav, m.received_at,
-       t.state AS transcript_state, t.text AS transcript_text, t.language AS transcript_language,
+       t.state AS transcript_state, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted, t.language AS transcript_language,
        t.engine AS transcript_engine, t.finished_at AS transcript_finished_at, t.error_code AS transcript_error_code
 FROM messages m
 JOIN devices d ON d.id = m.device_id
@@ -262,6 +270,7 @@ type ListMessagesRow struct {
 	ReceivedAt           time.Time
 	TranscriptState      *string
 	TranscriptText       *string
+	TranscriptEncrypted  bool
 	TranscriptLanguage   *string
 	TranscriptEngine     *string
 	TranscriptFinishedAt *time.Time
@@ -296,6 +305,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.ReceivedAt,
 			&i.TranscriptState,
 			&i.TranscriptText,
+			&i.TranscriptEncrypted,
 			&i.TranscriptLanguage,
 			&i.TranscriptEngine,
 			&i.TranscriptFinishedAt,
