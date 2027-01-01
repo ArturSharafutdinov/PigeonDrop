@@ -242,3 +242,32 @@ func TestEmailSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestEncryptionSettings(t *testing.T) {
+	load := func(extra map[string]string) (Config, error) {
+		return Load(func(k string) string {
+			if k == "DATABASE_URL" {
+				return "postgres://localhost/x"
+			}
+			return extra[k]
+		})
+	}
+	one, two := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	if c, err := load(nil); err != nil || c.EncryptionKey != nil {
+		t.Errorf("without a key: %v", err)
+	}
+	c, err := load(map[string]string{"ENCRYPTION_KEY": " " + one + "\n", "ENCRYPTION_KEY_PREVIOUS": two})
+	if err != nil || len(c.EncryptionKey) != 32 || c.EncryptionKey[0] != 0xab || c.EncryptionKeyPrevious[0] != 0xcd {
+		t.Errorf("%v", err)
+	}
+	for name, extra := range map[string]map[string]string{
+		"ENCRYPTION_KEY must be":             {"ENCRYPTION_KEY": one[:60]},
+		"ENCRYPTION_KEY_PREVIOUS must be":    {"ENCRYPTION_KEY": one, "ENCRYPTION_KEY_PREVIOUS": "not a key at all"},
+		"ENCRYPTION_KEY_PREVIOUS is set but": {"ENCRYPTION_KEY_PREVIOUS": two},
+	} {
+		_, err := load(extra)
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), one[:60]) || strings.Contains(err.Error(), "not a key at all") || strings.Contains(err.Error(), two) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

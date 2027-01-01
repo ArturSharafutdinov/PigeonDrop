@@ -212,6 +212,16 @@ docker exec -e PGPASSWORD=secret "$pgname" dropdb -U pg -h 127.0.0.1 pigeondrop_
 
 fresh; out=$(env -u DOCKER_HOST -u PIGEONDROP_DB_LABEL PIGEONDROP_ENV_FILE="$work/settings.env" "$RESTORE" "$work/restored"); check "the restore check reads the same file" "$?" 0
 
+echo "encrypted recordings"
+sealed() { { printf 'PDSEAL\0\1'; head -c "$(($2 + 28))" /dev/urandom; } > "$F/$1.opus"; } # id, size of the recording
+fresh; sealed $M1 100; sealed $M3 64
+out=$(restore "$RESTORE" "$work/restored"); check "encrypted ones beside plain ones: exit code" "$?" 0
+contains "encrypted ones: counts them and says how to open them" "$out" "2 of them are encrypted"
+fresh; sealed $M1 99
+out=$(restore "$RESTORE" "$work/restored"); code=$?
+check "a cut-off encrypted recording: exit code is not 0" "$([ "$code" -ne 0 ] && echo yes)" yes
+contains "a cut-off encrypted recording: says the size is wrong" "$out" "wrong size: $M1.opus is 135 bytes, the row says 136"
+
 echo "a restore that is broken is caught"
 fresh; rm "$F/$M2.opus"
 out=$(restore "$RESTORE" "$work/restored"); code=$?

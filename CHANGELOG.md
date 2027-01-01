@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - English and Russian interface on the watch, in the form in the Zepp app and on the pairing page.
 - Device lab (`device-lab/`): runs the app on emulated watches of seven models in both languages and writes a report with screenshots.
 - Email (`SMTP_*`, off by default): new addresses are confirmed with a code, and a forgotten password can be reset. `REGISTRATION=open` lets people register without an invitation; the default stays `invite`.
+- Encryption of recordings and transcripts on the server (`ENCRYPTION_KEY`, off by default): AES-256-GCM with a random key for each account; older recordings are encrypted in the background; `pigeondrop encryption new-key|status|check`. Without the key everything works as before.
 - Delete account: on the web page, with the password; removes the recordings, transcripts, watches, sessions and the Telegram link at once.
 - CI: tests, linting, vulnerability, secret and shell checks, image builds; deployment through Coolify.
 - Backups of the database and the recordings volume with a restore check (`tools/backup`).

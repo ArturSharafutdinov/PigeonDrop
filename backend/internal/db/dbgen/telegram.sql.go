@@ -425,7 +425,7 @@ const getTelegramDeliverySubject = `-- name: GetTelegramDeliverySubject :one
 SELECT m.id, m.format, m.duration_ms, u.language AS user_language,
        d.chat_id AS delivery_chat_id, d.voice_message_id,
        l.user_id AS link_user_id, l.chat_id AS link_chat_id, l.blocked_at AS link_blocked_at,
-       t.state AS transcript_state, t.text AS transcript_text
+       t.state AS transcript_state, t.text AS transcript_text, COALESCE(t.text_encrypted, false)::boolean AS transcript_encrypted
 FROM telegram_deliveries d
 JOIN messages m ON m.id = d.message_id
 JOIN users u ON u.id = m.user_id
@@ -435,17 +435,18 @@ WHERE d.message_id = $1
 `
 
 type GetTelegramDeliverySubjectRow struct {
-	ID              uuid.UUID
-	Format          string
-	DurationMs      *int32
-	UserLanguage    string
-	DeliveryChatID  *int64
-	VoiceMessageID  *int64
-	LinkUserID      *uuid.UUID
-	LinkChatID      *int64
-	LinkBlockedAt   *time.Time
-	TranscriptState *string
-	TranscriptText  *string
+	ID                  uuid.UUID
+	Format              string
+	DurationMs          *int32
+	UserLanguage        string
+	DeliveryChatID      *int64
+	VoiceMessageID      *int64
+	LinkUserID          *uuid.UUID
+	LinkChatID          *int64
+	LinkBlockedAt       *time.Time
+	TranscriptState     *string
+	TranscriptText      *string
+	TranscriptEncrypted bool
 }
 
 // What the worker needs to know to send a recording it took: the recording, the account's link now, what was already
@@ -466,6 +467,7 @@ func (q *Queries) GetTelegramDeliverySubject(ctx context.Context, messageID uuid
 		&i.LinkBlockedAt,
 		&i.TranscriptState,
 		&i.TranscriptText,
+		&i.TranscriptEncrypted,
 	)
 	return i, err
 }

@@ -44,7 +44,36 @@ func (d *Disk) path(name string) (string, error) {
 // Put writes to a temporary file in the same directory and then links it into place. The link
 // fails if the name exists, which makes "never overwrite" atomic even under concurrent calls,
 // and readers never see a half-written file.
-func (d *Disk) Put(name string, data []byte) (err error) {
+func (d *Disk) Put(name string, data []byte) error {
+	return d.write(name, data, func(tmp, final string) error {
+		if err := os.Link(tmp, final); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				return ErrExists
+			}
+			return fmt.Errorf("move file into place: %w", err)
+		}
+		return nil
+	})
+}
+
+// Replace puts data in the place of an existing file (ErrNotFound if there is none), at once: a reader sees the old file
+// or the new one. The caller sees to it that nobody removes the file meanwhile.
+func (d *Disk) Replace(name string, data []byte) error {
+	return d.write(name, data, func(tmp, final string) error {
+		if _, err := os.Stat(final); errors.Is(err, fs.ErrNotExist) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, final); err != nil {
+			return fmt.Errorf("move file into place: %w", err)
+		}
+		return nil
+	})
+}
+
+// write puts data in a temporary file, and then has place move it to its name.
+func (d *Disk) write(name string, data []byte, place func(tmp, final string) error) (err error) {
 	final, err := d.path(name)
 	if err != nil {
 		return err
@@ -54,7 +83,7 @@ func (d *Disk) Put(name string, data []byte) (err error) {
 	if err != nil {
 		return fmt.Errorf("create temporary file: %w", err)
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }() // the link, not the temp name, is what stays
+	defer func() { _ = os.Remove(tmp.Name()) }() // the name it was given, not the temporary one, is what stays
 
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
@@ -68,13 +97,7 @@ func (d *Disk) Put(name string, data []byte) (err error) {
 		return fmt.Errorf("close file: %w", err)
 	}
 
-	if err := os.Link(tmp.Name(), final); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return ErrExists
-		}
-		return fmt.Errorf("move file into place: %w", err)
-	}
-	return nil
+	return place(tmp.Name(), final)
 }
 
 func (d *Disk) Open(name string) (io.ReadSeekCloser, error) {
