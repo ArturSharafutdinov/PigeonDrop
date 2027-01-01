@@ -16,6 +16,8 @@ export LC_ALL=C
 root="$(cd "$(dirname "$0")/.." && pwd)"
 data="$root/.dev/pg"
 port="${DEV_DB_PORT:-55432}"
+# Git Bash on Windows: the server itself does not understand /c/Users/...
+if command -v cygpath >/dev/null 2>&1; then data="$(cygpath -m "$data")"; fi
 
 find_bin() {
   if command -v "$1" >/dev/null 2>&1; then command -v "$1"; return; fi

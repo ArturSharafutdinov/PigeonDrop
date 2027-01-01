@@ -121,5 +121,13 @@
   "account_created": "Account created.",
   "pair_done": "Done. The watch will get access within a few seconds.",
   "signed_out": "Signed out.",
+  "account_delete_title": "Delete account",
+  "account_delete_open": "Delete my account…",
+  "account_delete_warning": "This deletes your account at once and for good: recordings, transcripts, paired watches and the Telegram link. It cannot be undone. Download your recordings first if you want to keep them.",
+  "account_delete_left": "Messages already sent to Telegram stay in your chat. Copies in the server's backups disappear when those backups expire.",
+  "account_delete_password": "Your password",
+  "account_delete_submit": "Delete for good",
+  "account_deleted": "Your account and everything in it are deleted.",
+  "err.wrong_password": "Wrong password.",
   "sign_in_to_pair": "Sign in to pair the watch."
 }

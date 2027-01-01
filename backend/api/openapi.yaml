@@ -194,6 +194,46 @@ paths:
                 $ref: '#/components/schemas/Error'
         '429':
           $ref: '#/components/responses/TooManyAttempts'
+  /v1/me/delete:
+    post:
+      operationId: deleteAccount
+      tags: [auth]
+      summary: Delete the account and everything in it
+      description: |
+        Needs the password. Deletes the account at once and for good: recordings and their files, transcripts, paired
+        watches, sessions and the Telegram link. Messages already sent to Telegram stay in the chat. The session cookie
+        is cleared. A watch that was paired is answered `unauthorized` from then on.
+        A wrong password counts toward the same limit as failed sign-ins.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '204':
+          description: The account is gone.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+        '400':
+          description: The body is malformed (`invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The password is wrong (`wrong_password`), or the request came from a foreign web page (`forbidden_origin`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
   /v1/device/code:
     post:
       operationId: startDevicePairing
@@ -842,6 +882,14 @@ components:
           type: string
           maxLength: 1024
           description: The same rules as at registration; a value of more than 1024 bytes as sent is `weak_password`.
+    DeleteAccountRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          maxLength: 1024
+          description: The account's password. A value of more than 1024 bytes as sent is refused with `invalid_request`.
     User:
       type: object
       required: [id, email, plan, language, createdAt]

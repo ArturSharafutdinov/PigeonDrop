@@ -135,6 +135,18 @@
       <button type="button" id="more" data-i18n="show_more" hidden></button>
       <p><button type="button" id="delete-all" class="link danger" data-i18n="delete_all" hidden></button></p>
     </section>
+
+    <section id="account">
+      <h2 data-i18n="account_delete_title"></h2>
+      <p><button type="button" id="account-delete" class="link danger" aria-expanded="false" aria-controls="account-delete-form" data-i18n="account_delete_open"></button></p>
+      <form id="account-delete-form" hidden>
+        <p class="warn" data-i18n="account_delete_warning"></p>
+        <p class="hint" data-i18n="account_delete_left"></p>
+        <label><span data-i18n="account_delete_password"></span> <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="danger" data-i18n="account_delete_submit"></button>
+        <button type="button" id="account-delete-cancel" class="link" data-i18n="cancel"></button>
+      </form>
+    </section>
   </section>
 </main>
 <script src="/pair.texts.js"></script>

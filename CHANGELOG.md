@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Record and Stop buttons on the watch's screen, so that the app also works on watches without a shortcut key.
 - English and Russian interface on the watch, in the form in the Zepp app and on the pairing page.
 - Device lab (`device-lab/`): runs the app on emulated watches of seven models in both languages and writes a report with screenshots.
+- Delete account: on the web page, with the password; removes the recordings, transcripts, watches, sessions and the Telegram link at once.
 - CI: tests, linting, vulnerability, secret and shell checks, image builds; deployment through Coolify.
 - Backups of the database and the recordings volume with a restore check (`tools/backup`).
 
@@ -22,4 +23,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Texts cut off by the edge of a round display: the pairing screen, "recording cancelled", and no connection to the phone or the server.
 
 ### Security
+- Browsers are told to open the server over HTTPS only (`Strict-Transport-Security`).
+- The documented retention of the backups is 30 days instead of a year, so that what a person deletes is gone from them too.
 - Hardening found by an audit before the first public release: write deadline of the archive download, supervision of background workers, bounds on password and audio size, token check before reading a request in the speech service, `Cache-Control: no-store` on the API, up-to-date toolchain and dependencies.

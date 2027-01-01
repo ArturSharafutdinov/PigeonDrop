@@ -135,7 +135,7 @@ The repository `b2` exists already (its address must start with `s3:`, otherwise
 | Paths | `/backup/pigeondrop-db` and `/backup/pigeondrop-data` (two paths in one plan: one snapshot holds a consistent pair) |
 | Excludes | `.tmp-*` (temporary files the server writes a recording into while it is being received) |
 | Schedule | cron `20 3 * * *` (UTC, like the other plans) |
-| Retention | by time: daily 7, weekly 4, monthly 12 |
+| Retention | by time: daily 7, weekly 4, **monthly 0**. The oldest copy is then about 30 days old, which is what people are told about a deleted account |
 | Hooks | Healthchecks for this plan (a separate check: a period of 1 day and a grace of a couple of hours). A Telegram hook on the repository `b2` already covers the errors of all the plans |
 
 Both pings are needed and neither replaces the other: the plan's ping is silent when a snapshot did not reach B2; the script's ping is silent when the dump is stale. If the timer stops, Backrest goes on night after night snapshotting the same old file and reporting success.
@@ -202,7 +202,7 @@ The order, and what to have at hand:
 ## Good to know before a public service
 
 - **Voice recordings are personal data.** The bucket is in `eu-central-003` (the EU) and restic encrypts on the client side, a good option for a European audience.
-- **A deleted recording stays in the copies** for up to 12 months (`monthly 12`): a person pressed *Delete* and the file is still in old snapshots. That has to be described in the privacy policy or the retention for this plan shortened. The retention is the operator's decision.
+- **A deleted recording or account stays in the copies** until they expire: about 30 days with the retention above (it used to be `monthly 12`, a year). Old monthly snapshots do not go by themselves when the plan is changed: run *Prune* once after it and look in the list of snapshots that none is older. If the bucket keeps old versions of files, its lifecycle rule has to remove them too.
 - While there are few recordings the copy costs next to nothing (restic stores every file once, and recordings do not change). The server's limit is 100 MiB of recordings per account.
 
 ## What is verified and what is not
@@ -213,6 +213,6 @@ The order, and what to have at hand:
 
 **Not verified:**
 - Restoring from scratch after losing the server (the section above) as a whole: loading a dump as the role (in the test) and restoring a snapshot on a live VPS were checked, but not setting up a new server.
-- The retention of deleted recordings: the operator's decision (see "Good to know before a public service").
+- That snapshots older than 30 days are really gone after the retention was shortened (see "Good to know before a public service").
 
 Repeat the restore check after a migration that changes the schema, and now and then for no reason.

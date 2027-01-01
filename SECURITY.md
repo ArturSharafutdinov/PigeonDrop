@@ -20,7 +20,7 @@ PigeonDrop is meant to be self-hosted. A public instance, if one exists, is invi
 
 So that you know what to test, and what to expect:
 
-- **Accounts:** passwords are hashed with Argon2id (OWASP's minimum parameters, a dummy verification for unknown emails so that timing does not reveal them), registration needs an invitation code, sign-in is rate-limited. Sessions, device tokens, invitation codes and Telegram link codes are stored only as SHA-256 hashes; the session cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Lax`.
+- **Accounts:** passwords are hashed with Argon2id (OWASP's minimum parameters, a dummy verification for unknown emails so that timing does not reveal them), registration needs an invitation code, sign-in is rate-limited. Sessions, device tokens, invitation codes and Telegram link codes are stored only as SHA-256 hashes; the session cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Lax`. A person can delete their account with everything in it; that needs the password, not just a session.
 - **Watches** are paired with an account by the OAuth 2.0 device authorization grant (RFC 8628) and then carry a revocable device token; a revoked token is refused at once.
 - **Web:** state-changing requests pass a cross-origin check (CSRF); the pairing page has a strict Content-Security-Policy (no inline code, no third-party hosts) and builds its page from text, never from markup.
 - **Data:** every recording belongs to one account; files are stored under server-chosen names; uploads, recordings and archive downloads are size-limited; an account's storage is capped.

@@ -24,6 +24,15 @@ ORDER BY created_at, email;
 -- name: SetUserPassword :exec
 UPDATE users SET password_hash = $2 WHERE id = $1;
 
+-- Everything that references the user goes with the row (ON DELETE CASCADE). The files of the recordings do not: the
+-- caller deletes the messages first, in the same transaction, to learn which files to remove.
+-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = $1;
+
+-- The invitation an account came through, with the operator's note about who it was for.
+-- name: DeleteInvitationsUsedBy :exec
+DELETE FROM invitations WHERE used_by = $1;
+
 -- name: CreateInvitation :one
 INSERT INTO invitations (code_hash, note, created_at, expires_at)
 VALUES ($1, $2, $3, $4)

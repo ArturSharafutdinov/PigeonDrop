@@ -1,6 +1,19 @@
 # 0010. Accounts for everybody, and how their recordings are protected
 
-Status: **proposed**, 2027-01-01. Nothing here is built. Every number that is not marked otherwise is an estimate.
+Status: **accepted** in the main points, 2027-01-01, and being built; what is done is in the table. Decided since the proposal was written:
+
+- The order is deleting an account, then emails with registration still by invitation, then encryption on the server, and only then open registration.
+- Nothing is encrypted by the app between the watch and the phone: what Bluetooth itself gives is considered enough. From the phone on it is HTTPS.
+- Section 4 (a server of your own that does everything) is not decided.
+
+| Step | State |
+|---|---|
+| Deleting an account; backups for 30 days | built; the retention is changed by the operator in Backrest |
+| Email: confirmation, password reset; `REGISTRATION=open` | next |
+| Encryption of recordings and transcripts | to do |
+| Fair queue and the limits | to do, before registration opens |
+
+The rest is the proposal as it was written. Every number that is not marked otherwise is an estimate.
 
 ## Context
 
