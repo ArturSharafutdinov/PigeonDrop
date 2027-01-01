@@ -149,7 +149,8 @@ export function pendingRecordings() {
 
 // One listener at most (the main page). Receives:
 //   { state: 'sending', index, count, chunk, total }  recording `index` of `count`, chunk `chunk` of `total`
-//   { state: 'done', pending, alert }                 the sweep finished; alert is null, or 'nearly_full' or
+//   { state: 'done', pending, alert, nothing }        the sweep finished; nothing is true when there was no audio in any
+//                                                     of its files, so that nothing was sent; alert is null, or 'nearly_full' or
 //                                                     'full' when the server's answers say the account's storage
 //                                                     just got nearly full (once), or that old recordings were
 //                                                     deleted to make room (every time): the screen warns about it
@@ -300,6 +301,7 @@ export function retryPendingUploads() {
   sweepAlive()
   sweepAlert = null
   const unreadable = [] // files this sweep could not read, reported when it ends
+  let empty = 0 // files without any audio, deleted instead of sent
   emit({ state: 'connecting', pending: pending.length })
 
   const sendFrom = (i) => {
@@ -324,6 +326,7 @@ export function retryPendingUploads() {
           // Empty file (a recording aborted before any audio) - it can't be sent or played.
           rmSync({ path: RECORDINGS_DIR + '/' + item.fileName })
           forgetUpload(item.fileName)
+          empty++
         } else {
           markUploaded(item.fileName)
           noteStorage(reply && reply.storage)
@@ -353,7 +356,7 @@ export function retryPendingUploads() {
       if (unreadable.length > 0) {
         emit({ state: 'error', message: shortReason(unreadable[0]), pending: pendingRecordings().length, alert: sweepAlert })
       } else {
-        emit({ state: 'done', pending: pendingRecordings().length, alert: sweepAlert })
+        emit({ state: 'done', pending: pendingRecordings().length, alert: sweepAlert, nothing: empty === pending.length })
       }
       // A recording finished while this sweep was running wasn't in its snapshot,
       // so give those (and only those) their own pass. Anything that was in the

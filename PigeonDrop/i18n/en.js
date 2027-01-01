@@ -13,7 +13,8 @@ export default {
   'main.saved_unpaired': 'Saved on the watch.\nTo send it: Settings\n→ Connection',
   'main.limit_reached': 'Recording limit\nreached',
   'main.sent': 'Sent',
-  'main.cancelled': 'Recording cancelled',
+  'main.nothing_recorded': 'Nothing was recorded.\nPlease try again',
+  'main.cancelled': 'Cancelled',
   'main.cancel_failed': 'Could not cancel:\nthe recording is saved\nand will be sent',
   'main.recording': 'Recording\n{elapsed}',
   'main.connecting': 'Connecting to phone...\nQueued: {pending}',
@@ -97,7 +98,7 @@ export default {
   'list.empty': 'No saved\nrecordings',
 
   // Problems on the way to the server (utils/linkProblem.js)
-  'link.phone': 'Phone is not reachable\nRestart the\nZepp app',
-  'link.server': 'Server is unreachable\nCheck the internet\non the phone',
+  'link.phone': 'No connection\nto the phone. Restart\nthe Zepp app',
+  'link.server': 'No connection\nto the server. Check\nthe phone\'s internet',
   'link.rate_limited': 'Too many uploads.\nTry again later',
 }

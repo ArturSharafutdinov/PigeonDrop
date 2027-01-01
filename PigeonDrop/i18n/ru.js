@@ -13,7 +13,8 @@ export default {
   'main.saved_unpaired': 'Сохранено на часах.\nОтправка: Настройки\n→ Подключение',
   'main.limit_reached': 'Лимит записи\nдостигнут',
   'main.sent': 'Отправлено',
-  'main.cancelled': 'Запись отменена',
+  'main.nothing_recorded': 'Ничего не записано.\nПопробуйте ещё раз',
+  'main.cancelled': 'Отменено',
   'main.cancel_failed': 'Не удалось отменить:\nзапись сохранена и\nбудет отправлена',
   'main.recording': 'Идёт запись\n{elapsed}',
   'main.connecting': 'Связь с телефоном...\nВ очереди: {pending}',
@@ -97,7 +98,7 @@ export default {
   'list.empty': 'Нет сохранённых\nзаписей',
 
   // Problems on the way to the server (utils/linkProblem.js)
-  'link.phone': 'Нет связи с телефоном\nПерезапустите\nприложение Zepp',
-  'link.server': 'Нет связи с сервером\nПроверьте интернет\nна телефоне',
+  'link.phone': 'Нет связи с\nтелефоном. Запустите\nZepp заново',
+  'link.server': 'Нет связи с\nсервером. Проверьте\nинтернет телефона',
   'link.rate_limited': 'Слишком много загрузок.\nПовторите позже',
 }

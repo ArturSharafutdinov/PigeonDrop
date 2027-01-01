@@ -211,10 +211,21 @@ Page({
   // limitReached is true when the stop came from the MAX_RECORDING_SECONDS
   // safety limit rather than from the user.
   stopRecording(limitReached) {
+    const fileName = this.state.currentFile.split('/').pop()
     this.endRecording()
+
+    // A recorder that could not use the microphone does not say so: it starts and stops without an error and leaves no
+    // file. Nothing is sent then, and the person must not be told that it was.
+    setActiveRecording(null)
+    if (!pendingRecordings().some((item) => item.fileName === fileName)) {
+      this.endUploadHold()
+      this.updateStatus(t('main.nothing_recorded'))
+      if (this.state.pendingAlert) this.alertStorage(this.state.pendingAlert)
+      return
+    }
+
     // The recording is over but the upload isn't: keep the screen on for it.
     this.holdScreenForUpload()
-    setActiveRecording(null)
     pruneRecordings()
     retryPendingUploads()
 
@@ -222,19 +233,11 @@ Page({
     // what was still true as it kicked off. The real progress and the outcome
     // arrive through showUploadState (onUploadState), which also ends the
     // screen hold once everything has been sent.
-    const pendingCount = pendingRecordings().length
-    if (pendingCount === 0) this.endUploadHold()
     // A watch that is not paired sends nothing: say the recording is safe, and what to do about it.
     const sending = isPaired()
-      ? t('main.sending_wait', { pending: pendingCount })
+      ? t('main.sending_wait', { pending: pendingRecordings().length })
       : t(isCustomServer() ? 'main.saved_no_token' : 'main.saved_unpaired')
-    let status
-    if (limitReached) {
-      status = t('main.limit_reached') + '\n\n' + sending
-    } else {
-      status = pendingCount > 0 ? sending : t('main.sent') + '\n\n' + this.idleText()
-    }
-    this.updateStatus(status)
+    this.updateStatus(limitReached ? t('main.limit_reached') + '\n\n' + sending : sending)
 
     // A storage warning that came in while this was being recorded.
     if (this.state.pendingAlert) this.alertStorage(this.state.pendingAlert)
@@ -398,7 +401,8 @@ Page({
       this.extendUploadHold()
       this.updateStatus(t('main.sending', { index: state.index, count: state.count, chunk: state.chunk, total: state.total }))
     } else if (state.state === 'done') {
-      this.updateStatus(state.pending > 0 ? t('main.queued', { pending: state.pending }) : t('main.sent') + '\n\n' + this.idleText())
+      if (state.nothing) this.updateStatus(t('main.nothing_recorded'))
+      else this.updateStatus(state.pending > 0 ? t('main.queued', { pending: state.pending }) : t('main.sent') + '\n\n' + this.idleText())
 
       // Everything is sent, so the screen no longer has to be held. After an
       // error it deliberately stays on until the hold runs out, so the reason

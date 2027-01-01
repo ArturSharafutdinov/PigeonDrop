@@ -40,7 +40,9 @@ export const pruneRecordings = () => log.push('pruneRecordings')
 export const retryPendingUploads = () => log.push('retryPendingUploads')
 export let pendingCount = 1
 export const setPending = (n) => { pendingCount = n }
-export const pendingRecordings = () => Array.from({ length: pendingCount }, (_, i) => ({ fileName: 'voice_' + (i + 1) + '.opus' }))
+export let others = []                      // names of older recordings that wait beside the numbered ones
+export const setOthers = (names) => { others = names }
+export const pendingRecordings = () => Array.from({ length: pendingCount }, (_, i) => ({ fileName: 'voice_' + (i + 1) + '.opus' })).concat(others.map((fileName) => ({ fileName })))
 export const setActiveRecording = (n) => log.push('setActive ' + n)
 export let listener = null
 export const onUploadState = (cb) => { listener = cb; log.push('onUploadState ' + (cb ? 'set' : 'null')) }

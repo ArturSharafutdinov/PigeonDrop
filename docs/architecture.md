@@ -144,8 +144,8 @@ If the watch is out of Bluetooth range, or the phone has no internet, a recordin
 
 A missing reply looks the same from the watch whether the Zepp app on the phone is stuck or the phone has no internet, but the cures differ, so the screen tells them apart (`utils/linkProblem.js`):
 
-- Before each sweep the watch pings the phone (10 s, one retry). Any reply, even an error, means the phone is there. Silence ends the sweep with *"Phone is not reachable. Restart the Zepp app"* after about 20 s.
-- If the phone is there but cannot reach the server (no internet, no answer in time, a 502/503/504 from the proxy), it answers `noServer: true` itself, and the screen says *"Server is unreachable. Check the internet on the phone"*.
+- Before each sweep the watch pings the phone (10 s, one retry). Any reply, even an error, means the phone is there. Silence ends the sweep with *"No connection to the phone. Restart the Zepp app"* after about 20 s.
+- If the phone is there but cannot reach the server (no internet, no answer in time, a 502/503/504 from the proxy), it answers `noServer: true` itself, and the screen says *"No connection to the server. Check the phone's internet"*.
 - This works only because the phone gives its own calls a deadline (30 s for an upload, 10 s for pairing) that is always shorter than the watch's wait (60 s for the last chunk, 15 s for pairing, 30 s for other chunks). Keep that order when changing either. Without the deadline a hung request could not be told from a dead Side Service, and the watch sat for three minutes on "Sending" with no reason.
 - Settings has a "Check connection" button: the phone calls `GET /healthz`, then an empty `POST /v1/messages` with the token (400 means accepted, nothing stored), and the status line says in a few words which step broke.
 
@@ -307,6 +307,8 @@ stateDiagram-v2
 ## 9. What is verified and what is not
 
 **Tried on a real watch, phone, server and Telegram:** recording, queued chunked upload, pairing by QR code, playback, transcription and delivery.
+
+**Tried on emulated watches** (seven models with Zepp's system software, both languages; [`device-lab.md`](device-lab.md)): every page, pairing with an account, recording to delivery with the lab's own recorder, the queue without a phone, without a server and after a restart, a revoked pairing, the storage warning.
 
 **Not verified on hardware:**
 
