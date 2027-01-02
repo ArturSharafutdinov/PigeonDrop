@@ -76,6 +76,8 @@ export default {
   'connection.reset': 'Back to PigeonDrop',
   'connection.reading': 'Reading settings\nfrom the phone...',
   'connection.not_set': 'Nothing entered.\nEnter the address and\ntoken in the Zepp app',
+  'connection.link_expired': 'The link is used up.\nTake a new one.',
+  'connection.no_server': 'Phone cannot reach\nyour server',
   'connection.bad_settings': 'The address or token\nis not valid.\nCheck the Zepp app',
   'connection.no_phone': 'Phone does not answer\nRestart the\nZepp app',
 

@@ -55,6 +55,44 @@ function checkAudio(s, number = 0) {
 
 export const scenarios = [
   {
+    id: 'setup-link',
+    title: 'A setup link for a Personal Server',
+    languages: 'all',
+    async run(s) {
+      Object.assign(s.server.settings, { serverUrl: 'https://drop.example.org', setupCode: 'code-1' })
+      await s.press('main.settings')
+      await s.press('settings.connection')
+      await s.expectText('connection.default_unpaired')
+      await s.press('connection.personal')
+      await s.expectText('connection.link_expired')
+      await s.shot('link expired')
+      s.server.offline = true
+      await s.press('connection.personal')
+      await s.expectText('connection.no_server')
+      await s.shot('no server')
+      s.server.offline = false
+      await s.press('connection.personal')
+      await s.expectText('connection.link_expired')
+      s.server.exchange = 'proxy'
+      await s.press('connection.personal')
+      await s.expectText('connection.no_server')
+      s.server.exchange = 'expired'
+      await s.press('connection.personal')
+      await s.expectText('connection.link_expired')
+      s.server.exchange = 'hang'
+      await s.press('connection.personal')
+      await s.expectText('connection.reading')
+      await s.expectText('connection.no_server', undefined, 14500)
+      s.server.exchange = 'ok'
+      await s.press('connection.personal')
+      s.check('the confirmation opens', await s.waitFor(() => s.watch.screen().page.includes('server')), { actual: s.watch.screen().page })
+      s.check('the confirmation shows the host', await s.waitFor(() => s.texts().some((x) => x.split('\n').some((line) => line.trim() === 'drop.example.org'))), { actual: s.texts() })
+      await s.shot('confirmation')
+      s.check('the token is stored and the code is gone', s.server.settings.serverToken === 'own_' + 'y'.repeat(40) && s.server.settings.setupCode === '', { actual: s.server.settings })
+      s.check('the code is sent to the entered server', s.server.exchanges.every((e) => e.url === 'https://drop.example.org/connect/token' && e.data.code === 'code-1' && e.data.grant_type === 'setup_code'), { actual: s.server.exchanges[0] })
+    },
+  },
+  {
     id: 'screens',
     title: 'Every screen on the way to a paired watch',
     languages: 'all',

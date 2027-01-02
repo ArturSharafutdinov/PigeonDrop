@@ -51,7 +51,7 @@ A failed check is never repeated until it passes. Only errors of the lab are (up
 
 Microphone and speaker, real Bluetooth, the screen going dark and the system closing the app, battery, memory pressure, the speed of the real processor, vibration, the settings form in the Zepp app. Zepp has no image for some models: the Active 3 Premium, Cheetah 2 Pro, Cheetah 2 Ultra, Balance 3 and Balance Ultra; the last two are the only ones with five keys.
 
-No scenario yet, though the lab could show it: setting up a Personal Server, the long press of the shortcut key, a recording the server refuses as too large, too many uploads in an hour.
+No scenario yet, though the lab could show it: confirming a Personal Server and sending to it, the long press of the shortcut key, a recording the server refuses as too large, too many uploads in an hour.
 
 ## Adding a scenario
 

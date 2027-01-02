@@ -83,7 +83,7 @@ async function runScenario({ app, watch, scenario, language, out, run }) {
     return file
   }
   const session = new Session({ watch, app, language, server, save })
-  session.connectPhone = () => watch.connectPhone({ fetch: server.fetch })
+  session.connectPhone = () => watch.connectPhone({ fetch: server.fetch, settings: server.settings })
   session.restartWith = async (variant) => {
     await watch.reset({ variant, language })
     await session.connectPhone()

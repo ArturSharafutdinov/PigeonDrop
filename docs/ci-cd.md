@@ -59,7 +59,7 @@ The images are built in GitHub Actions and pushed to GHCR (`ghcr.io/<owner>/pige
 
 ## The check jobs
 
-`backend`, `watch`, `deploy-script`, `shell` and `stt` run in parallel after `changes`; `backup-scripts` and `secrets` run on every event.
+`backend`, `server`, `watch`, `deploy-script`, `shell` and `stt` run in parallel after `changes`; `backup-scripts` and `secrets` run on every event.
 
 **`backend`.** Starts PostgreSQL 17 as a service container and passes its address as `TEST_DATABASE_URL`. Steps, in order:
 
@@ -71,6 +71,8 @@ The images are built in GitHub Actions and pushed to GHCR (`ghcr.io/<owner>/pige
 6. A trial build of the Docker image (no push), in a PR only.
 
 `REQUIRE_DB=1` makes the tests fail if there is no database; without it the database tests are skipped and the run would look green having checked nothing.
+
+**`server`.** The open server for people to run themselves: `golangci-lint`, `govulncheck`, `go test -race`, then the Docker image is built and started until its own health check passes. Nothing is pushed or deployed.
 
 **`watch`.** Node 24. `npm test` in `PigeonDrop/` first: nothing needs installing, the tests load the app's real source and the `@zos/*` modules are replaced with stubs. Then `npm audit --audit-level=high` (it reads the lock file), then the [device lab](device-lab.md)'s own tests, which need no emulator (the lab itself does not run in CI), then it installs `@zeppos/zeus-cli` at a pinned version, copies `config.example.js` to `config.js` and runs `zeus build < /dev/null`. The real `config.js` is not in git (it holds the real server address); the example is enough to compile.
 

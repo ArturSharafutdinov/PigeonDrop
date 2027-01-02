@@ -113,6 +113,8 @@ Page({
         return
       }
     }
-    this.setStatus(t('connection.bad_settings'))
+    if (reply.code === 'link_expired') this.setStatus(t('connection.link_expired'))
+    else if (reply.code === 'no_server') this.setStatus(t('connection.no_server'))
+    else this.setStatus(t('connection.bad_settings'))
   },
 })

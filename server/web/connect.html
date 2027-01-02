@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PigeonDrop</title><link rel="stylesheet" href="/style.css"><main>
+<h1>Connect your watch?</h1>
+<p>The PigeonDrop app will be able to <b>add recordings</b> to this server. It cannot read or delete them. You can disconnect it here at any time.</p>
+<form method="post" action="/connect">
+<input type="hidden" name="code_challenge" value="{{.Challenge}}">
+<input type="hidden" name="code_challenge_method" value="{{.Method}}">
+<input type="hidden" name="state" value="{{.State}}">
+<button>Allow</button>
+</form>
+<p class="quiet">If you did not start this in the Zepp app, close this page.</p></main></html>

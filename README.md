@@ -66,7 +66,8 @@ Recordings that have not been sent yet wait on the watch and go to whichever ser
 - **Watch app** (`PigeonDrop/`): recording, a persistent upload queue, playback, pairing with a QR code, a choice of where the recordings go (the PigeonDrop server or a Personal Server of your own), and messages that say what is wrong ("the phone does not answer", "the server is unreachable", "storage is almost full") instead of failing silently. English and Russian interface.
 - **Go server** (`backend/`): accounts by invitation or open registration with a confirmed email address, password reset by email, deleting an account with everything in it, cookie sessions, watch pairing and revocable device tokens, per-account storage limits, limits on accounts and on recognition per day, optional encryption of stored recordings and transcripts with a key for each account, an OpenAPI-first `/v1` API, and a small web page.
 - **Speech recognition service** (`stt/`): NVIDIA Parakeet TDT 0.6B v3 (int8) behind a token-protected HTTP API, in its own container with a 3 GB limit.
-- **Personal Server mode** (`docs/personal-server.md`): the watch can send the audio, and only the audio, to a server you run yourself, with no account on a PigeonDrop server. The address and the access token reach the watch either from a form in the Zepp app, or from the pairing page, encrypted in the browser so that the PigeonDrop server only relays something it cannot read.
+- **Personal Server mode** (`docs/personal-server.md`): the watch can send the audio, and only the audio, to a server you run yourself, with no account on a PigeonDrop server. The watch is connected in the settings in the Zepp app (sign in on your server, paste a link from it, or type an address and a token), or from the pairing page, encrypted in the browser so that the PigeonDrop server only relays something it cannot read.
+- **Open server** (`server/`, a prototype): a small server to run yourself, one program with no separate database: receives the recordings, plays them in the browser, and connects a watch without typing tokens.
 - **Telegram bot**: long polling (no public address needed), links a chat to an account, sends each recording with its transcript, "Seen" button deletes it from the chat after 5 seconds (an "Undo" button takes the press back).
 - **Operations** (`tools/backup`, `.github/`): database dump and restore check, CI, and deployment with Coolify.
 
@@ -128,7 +129,7 @@ zeus dev                              # the simulator; `zeus preview` makes a QR
 
 The phone reaches your server over the internet, so for a real watch the server needs a public HTTPS address. Deployment is described in [docs/deployment.md](docs/deployment.md).
 
-**Send the audio to your own server instead** (optional, no PigeonDrop account): on the watch open **Settings → Connection → Personal Server** after entering the address and token in the Zepp app, or scan the pairing QR code and use the **Personal server** tab of the page it opens. A server only has to accept `POST /v1/messages` with a bearer token; the contract is in [Personal Server](docs/personal-server.md).
+**Send the audio to your own server instead** (optional, no PigeonDrop account): on the watch open **Settings → Connection → Personal Server** after connecting your server in the settings of PigeonDrop in the Zepp app, or scan the pairing QR code and use the **Personal server** tab of the page it opens. A server only has to accept `POST /v1/messages` with a bearer token; the contract is in [Personal Server](docs/personal-server.md).
 
 ## Tests and quality
 
@@ -136,7 +137,8 @@ The phone reaches your server over the internet, so for a real watch the server 
 |---|---|
 | Backend | `cd backend && make check` (gofmt, vet, tests with the race detector against a real PostgreSQL, generated code up to date), `make lint`, `make vuln`; the pairing page's script is tried with Node by the same `go test` |
 | Watch app on emulated watches | `cd device-lab && npm ci && npm run setup && npm run lab` (Windows, 1.1 GB of downloads; see [docs/device-lab.md](docs/device-lab.md)) |
-| Watch app | `cd PigeonDrop && npm test` (the real source on stubs of the Zepp OS modules; more than 800 checks) |
+| Open server | `cd server && go test ./...` |
+| Watch app | `cd PigeonDrop && npm test` (the real source on stubs of the Zepp OS modules; about 900 checks) |
 | Speech service | `cd stt && python3 -m unittest discover -s tests -t .` (fake model); `stt/smoke-synthetic.sh` tries the real image |
 | CI | every pull request runs the checks of the parts it touches, plus golangci-lint, govulncheck, `npm audit`, shellcheck and gitleaks; a push to `main` deploys |
 
@@ -176,6 +178,7 @@ The privacy statement for people who use the public server is in [docs/store/pri
 ```
 PigeonDrop/   Zepp OS app: pages, upload queue, Side Service (app-side/), language tables (i18n/), tests
 backend/      Go server: API (api/openapi.yaml), handlers, queues, Telegram bot, migrations, Dockerfile
+server/       the open server to run yourself (Go, SQLite), with its Dockerfile
 stt/          speech recognition service (Python) and its Dockerfile
 docs/         architecture, API, deployment, CI/CD, troubleshooting, decision records, research notes
 tools/        backup and restore check for the production data
@@ -187,6 +190,7 @@ tools/        backup and restore check for the production data
 
 - [Architecture](docs/architecture.md): the data flow, one module at a time, and why it is built this way
 - [HTTP API](docs/api.md) and [`openapi.yaml`](backend/api/openapi.yaml)
+- [Open server](server/README.md): a small server of your own, how to start it and connect a watch
 - [Personal Server](docs/personal-server.md): sending the recordings to a server of your own, and what such a server must do
 - [Development cycle](docs/development-cycle.md): who builds, tests and merges, and when a person is asked
 - [Device lab](docs/device-lab.md): testing the watch app on emulated watches, and the report it writes

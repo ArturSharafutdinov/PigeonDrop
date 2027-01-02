@@ -2,22 +2,22 @@ msgid "title"
 msgstr "Personal Server"
 
 msgid "intro"
-msgstr "Send your recordings to a server you run yourself instead of PigeonDrop. Enter its address and an access token. Use a token made just for the watch, one that can only add recordings and can be revoked."
+msgstr "Send your recordings to a server of your own. Enter its address, or paste the link from its page (Link for a watch)."
 
 msgid "address_label"
-msgstr "Server address"
+msgstr "Server address or link"
 
 msgid "token_label"
-msgstr "Access token"
+msgstr "Access token (only if your server has no Connect)"
 
 msgid "token_hint"
-msgstr "The token is shown while you type it. It stays in the Zepp app on this phone until the watch asks for it."
+msgstr "The token stays in the Zepp app on this phone until the watch asks for it."
 
 msgid "ready"
 msgstr "Done here. Now on the watch open Settings, Connection, Personal Server and confirm the address."
 
 msgid "not_ready"
-msgstr "When both fields are filled in, open Settings, Connection, Personal Server on the watch."
+msgstr "Enter the address, then press Connect and allow it on the page of your server."
 
 msgid "address_missing"
 msgstr "Enter the address of your server."
@@ -57,3 +57,15 @@ msgstr "This address cannot be used."
 
 msgid "token_problem"
 msgstr "The token must be 1 to 256 characters without spaces."
+
+msgid "connect"
+msgstr "Connect"
+
+msgid "connected"
+msgstr "Connected"
+
+msgid "not_connected"
+msgstr "Not connected"
+
+msgid "connect_failed"
+msgstr "That did not work. Try again."

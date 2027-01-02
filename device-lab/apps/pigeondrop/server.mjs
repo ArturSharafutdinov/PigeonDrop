@@ -9,6 +9,9 @@ export function createServer() {
     offline: false, // the phone has no connection
     revoked: false, // the pairing was revoked
     storage: 'ok',
+    settings: {}, // what the person entered in the Zepp app's settings
+    exchange: 'expired', // what a setup link's code gets: 'expired', 'ok', 'proxy' (a 502 page) or 'hang' (no answer)
+    exchanges: [], // { url, data } of each exchange
     calls: [], // 'POST /v1/messages', ...
     messages: new Map(), // messageId -> the audio file
     repeats: 0,
@@ -50,6 +53,12 @@ export function createServer() {
             storage: { state: server.storage, usedBytes: audio.length, limitBytes: 100 * 1024 * 1024 },
           })
         }
+        case 'POST /connect/token':
+          server.exchanges.push({ url, data })
+          if (server.exchange === 'hang') return new Promise(() => {})
+          if (server.exchange === 'proxy') return { status: 502, body: '<html>Bad gateway</html>' }
+          if (server.exchange === 'expired') return answer(400, { error: 'invalid_grant' })
+          return answer(200, { access_token: 'own_' + 'y'.repeat(40), token_type: 'Bearer' })
         default:
           return refuse(404, 'not_found')
       }

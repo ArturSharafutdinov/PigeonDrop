@@ -4,7 +4,7 @@ version: 2
 
 updates:
   - package-ecosystem: gomod
-    directories: ["/backend", "/backend/tools"]
+    directories: ["/backend", "/backend/tools", "/server"]
     schedule: { interval: weekly }
     groups:
       go-modules: { patterns: ["*"] }
@@ -24,7 +24,7 @@ updates:
       python-packages: { patterns: ["*"] }
 
   - package-ecosystem: docker
-    directories: ["/backend", "/stt"]
+    directories: ["/backend", "/server", "/stt"]
     schedule: { interval: weekly }
     ignore:
       # Digests and patch releases follow automatically. A new Go or Python minor version is a decision (go.mod's

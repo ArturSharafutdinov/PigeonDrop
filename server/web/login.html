@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PigeonDrop</title><link rel="stylesheet" href="/style.css"><main>
+<h1>Sign in</h1>
+{{with .Problem}}<p class="problem">{{.}}</p>{{end}}
+<form method="post" action="/login">
+<input type="hidden" name="next" value="{{.Next}}">
+<label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+<button>Sign in</button>
+</form></main></html>
