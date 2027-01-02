@@ -102,7 +102,7 @@ func headers(next http.Handler) http.Handler {
 func answer(w http.ResponseWriter, status int, body map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(w).Encode(body) // the client is gone: nobody to tell
 }
 
 func refuse(w http.ResponseWriter, status int, code, text string) {
@@ -122,7 +122,7 @@ func (s *server) page(w http.ResponseWriter, _ *http.Request, status int, name s
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	w.Write(b.Bytes())
+	_, _ = w.Write(b.Bytes())
 }
 
 // receive implements docs/personal-server.md: the token first, then the body; a repeat is answered like the first time.

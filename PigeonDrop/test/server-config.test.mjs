@@ -5,7 +5,7 @@ import { generate, fileUrl } from './helpers/load.mjs'
 
 let failures = 0
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) failures++ }
-const { getServerConfig } = await import(fileUrl(generate('app-side/serverConfig.js', { '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}) })))
+const { getServerConfig } = await import(fileUrl(generate('app-side/serverConfig.js', { '../../zepp-link/device/serverUrl': generate('../zepp-link/device/serverUrl.js', {}), '../../zepp-link/side/timeout': generate('../zepp-link/side/timeout.js', {}) })))
 let stored = {}
 globalThis.settings = { settingsStorage: { getItem: (key) => (key in stored ? stored[key] : undefined) } }
 const ask = (values) => { stored = values; return getServerConfig() }
@@ -39,5 +39,23 @@ console.log('4. a phone where the storage cannot be read')
   let r = getServerConfig(); ok(r.ok === true && r.configured === false, 'a throwing storage means nothing entered')
   delete globalThis.settings
   r = getServerConfig(); ok(r.ok === true && r.configured === false, '...and so does a missing one') }
+
+console.log('5. a pasted setup link: its code is exchanged for the token')
+{ const calls = []
+  let respond
+  globalThis.settings = { settingsStorage: { getItem: (key) => stored[key], setItem: (key, value) => { stored[key] = value } } }
+  globalThis.fetch = (request) => { calls.push(request); return respond() }
+  const entered = { serverUrl: 'https://my.server.example', setupCode: 'one-time', serverToken: '' }
+  respond = () => Promise.resolve({ body: { access_token: 'tok_9', token_type: 'Bearer' } })
+  let r = await ask({ ...entered })
+  ok(r.configured === true && r.serverUrl === 'https://my.server.example' && r.token === 'tok_9' && stored.serverToken === 'tok_9' && stored.setupCode === '', 'the token is handed over and kept, the code is gone')
+  ok(calls.length === 1 && calls[0].url === 'https://my.server.example/connect/token' && calls[0].method === 'POST' && JSON.parse(calls[0].body).grant_type === 'setup_code' && JSON.parse(calls[0].body).code === 'one-time', 'asked of that server')
+  r = await getServerConfig(); ok(r.token === 'tok_9' && calls.length === 1, 'asking again (the reply was lost) does not use the link twice')
+  respond = () => Promise.resolve({ body: '{"error":"invalid_grant"}' })
+  r = await ask({ ...entered }); ok(r.code === 'link_expired' && !('token' in r) && !stored.serverToken, 'a used or old link -> link_expired')
+  respond = () => Promise.reject(new Error('offline'))
+  r = await ask({ ...entered }); ok(r.code === 'no_server' && stored.setupCode === 'one-time', 'no connection -> no_server, and the link can still be used')
+  respond = () => { stored = { serverUrl: 'https://other.example', setupCode: 'other', serverToken: '' }; return Promise.resolve({ body: { access_token: 'tok_9' } }) }
+  r = await ask({ ...entered }); ok(r.ok === false && stored.serverToken === '', 'another server entered meanwhile does not get this token') }
 
 process.exit(failures ? 1 : 0)

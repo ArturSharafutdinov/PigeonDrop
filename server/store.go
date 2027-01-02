@@ -160,7 +160,7 @@ func (s *store) add(watchID int64, messageID string, audio []byte) (id int64, du
 	if err != nil {
 		return 0, false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // does nothing after a commit
 	err = tx.QueryRow(`SELECT id FROM recordings WHERE watch = ? AND message_id = ?`, watchID, messageID).Scan(&id)
 	if err == nil {
 		return id, true, nil

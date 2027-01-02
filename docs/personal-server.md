@@ -2,6 +2,8 @@
 
 By default the watch sends its recordings to the PigeonDrop server it was paired with. A **Personal Server** is a server you run yourself that receives the recordings instead. It only receives them: speech recognition, the Telegram bot and the page with your recordings belong to the PigeonDrop service and need an account there.
 
+The repository has such a server, ready to run: [the open server](../server/README.md) (a prototype). Any other server works too if it follows the contract below.
+
 This page is for two readers: the person who wants to point their watch at their own server, and the author of a server that can receive the recordings (the contract is in [What a server must do](#what-a-server-must-do)).
 
 ## Setting a watch up
@@ -10,9 +12,13 @@ There are two ways to give the watch the address and the token. Both end the sam
 
 **Through the Zepp app.** Nothing passes through the PigeonDrop server.
 
-1. Make a **token** on your server for the watch: one that can only add recordings and can be revoked. Anyone who has the token can add recordings to your server, so do not reuse a token that can do more.
-2. In the Zepp app on the phone, open the settings of PigeonDrop and fill in **Server address** (`https://…`, see [Addresses](#addresses)) and **Access token**. The token is shown while you type it. Nothing is sent anywhere from this screen; the values stay in the Zepp app on the phone.
-3. On the watch open **Settings → Connection → Personal Server**. The watch reads the values from the phone and shows the host the recordings would go to, and how many are waiting. Press **Use this server** after reading the host.
+1. In the Zepp app on the phone, open the settings of PigeonDrop and enter **Server address or link**. There are three ways, depending on what your server can do:
+   - **Connect.** Enter the address (`https://…`, see [Addresses](#addresses)) and press **Connect**. Your server's page opens; sign in and allow the watch. This needs a server with a [connect page](#optional-connecting-without-a-typed-token), such as the open server.
+   - **A setup link.** Copy the link that your server's page made (on the open server: *Link for a watch*) and paste it instead of the address. It has everything in it and works once.
+   - **A token.** Enter the address, and a token in **Access token**. Make a token just for the watch: one that can only add recordings and can be revoked. Anyone who has it can add recordings to your server. The token is shown while you type it.
+
+   This screen talks only to your server. A new address drops the token of the old one, so a token never goes to another server.
+2. On the watch open **Settings → Connection → Personal Server**. The watch reads the values from the phone and shows the host the recordings would go to, and how many are waiting. Press **Use this server** after reading the host.
 
 **Through the pairing page.** For a person who would rather type on the page than in the Zepp app. It needs no account.
 
@@ -55,13 +61,22 @@ The watch and the phone's Side Service speak to the server in the way described 
 
 A server that follows this passes the *Check connection* button of the watch. A conformance check as a script is not written yet.
 
+### Optional: connecting without a typed token
+
+A server that wants the **Connect** button of the Zepp app to work offers two more addresses, an OAuth 2.0 authorization code flow with PKCE. A server without them still works with a typed token.
+
+- **`GET {address}/connect`** is opened in the phone with `client_id=pigeondrop`, `response_type=code`, `redirect_uri`, `code_challenge`, `code_challenge_method=plain` and, if the Zepp app sends one, `state`. The page signs the person in, asks whether to allow the watch, and then redirects to `https://zepp-os.zepp.com/app-settings/redirect.html?code=<code>` (with the `state` it was given). Redirect to **no other address**, whatever the request says.
+- **`POST {address}/connect/token`** with `grant_type=authorization_code`, `code` and `code_verifier` answers `{ "access_token": "<token>", "token_type": "Bearer" }`, or `400 { "error": "invalid_grant" }`. The Zepp app calls it from a web page, so it needs the header `Access-Control-Allow-Origin: *` and an answer to `OPTIONS`. Zepp's documentation does not say whether the body is a form or JSON: accept both.
+- **Setup links** have the form `{address}/#pigeondrop=<code>`, the code being 20 to 100 letters, digits, `_` or `-`. The phone exchanges it at the same `{address}/connect/token` with the JSON body `{ "grant_type": "setup_code", "code": "<code>" }` when the watch asks for the settings.
+- A code must work only once and for a few minutes, and the token must only be able to add recordings.
+
 ## What is protected, and what is not
 
 **On the pairing page.** The address and the token are encrypted in your browser before anything is sent, with a key that only your watch has: the watch makes it for every attempt and puts it in the QR code after the `#`, and a browser never sends that part of an address to anybody. The PigeonDrop server only passes the encrypted message on: it keeps it in memory (never in the database, the logs or backups) for at most 10 minutes and deletes it when the watch has picked it up. In your browser's developer tools (Network tab) the request contains only encrypted data, and the page keeps nothing of what you type (no storage, no address bar, no console). The format is in [Architecture](architecture.md).
 
 What this cannot protect against: if the server or the page were tampered with, it could serve code that reads what you type before it is encrypted. The code is open, but you cannot see what is actually running on the server. If you do not want to trust the server with this, use the Zepp app instead; then nothing passes through it.
 
-**In the Zepp app.** The address and token you type in the Zepp app are stored by the Zepp app on your phone, in plain text, until the watch asks for them; the watch keeps its own copy in its private storage, as it keeps the PigeonDrop token. They are not sent to the PigeonDrop server.
+**In the Zepp app.** The address and the token, whether typed or received from your server, are stored by the Zepp app on your phone, in plain text, until the watch asks for them; the watch keeps its own copy in its private storage, as it keeps the PigeonDrop token. They are not sent to the PigeonDrop server. When you press **Connect**, your server's answer passes through a page of Zepp's (`zepp-os.zepp.com`), which sees a one-time code but not the token, and the code cannot be used without a secret that only the phone and your server have. A setup link can be used by whoever has it until it is used or runs out.
 
 **In both cases.**
 
@@ -72,6 +87,7 @@ What this cannot protect against: if the server or the page were tampered with, 
 
 - The pairing page's way has not run on a real watch or phone. In particular: that the watch's cryptography (`@zos/crypto`) gives what its documentation says (the watch tests itself on a known message every time it makes the QR code, and shows the plain code if the test fails), that the keys it generates are random enough to be the secret, that a QR code with the extra key still scans from the round display and that phone scanners keep the part after the `#`, and the new texts on the screens. The page itself was tried in a browser against a server on this computer, and the encrypted result was opened with a separate implementation of the watch's side.
 - The page says to enter the settings in the Zepp app instead; that route is itself unverified (the next point).
+- **Connect** and setup links have been tried only in tests and, for the server's pages, in a browser on a computer. Zepp's sign-in component has never been run: whether it opens the page, what exactly it sends and whether the token arrives is not known.
 - The settings screen in the Zepp app, and that the phone's Zepp app hands the values to the watch's Side Service, have been built but **not tried on a real phone or watch**. It is not known where the Zepp app shows the settings of a side-loaded app, nor whether the values survive a restart of the Zepp app.
 - The wording on the watch screens has not been looked at on the round display.
 - The settings screen is in English and Russian; whose language it follows, the phone's or the watch's, has not been seen.

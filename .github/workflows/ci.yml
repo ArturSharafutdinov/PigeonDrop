@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.areas.outputs.backend }}
+      server: ${{ steps.areas.outputs.server }}
       watch: ${{ steps.areas.outputs.watch }}
       scripts: ${{ steps.areas.outputs.scripts }}
       stt: ${{ steps.areas.outputs.stt }}
@@ -61,14 +62,14 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          all() { printf '%s=true\n' backend watch scripts stt shell >> "$GITHUB_OUTPUT"; exit 0; }
+          all() { printf '%s=true\n' backend server watch scripts stt shell >> "$GITHUB_OUTPUT"; exit 0; }
           [ "$EVENT_NAME" = pull_request ] || all
           files=$(git diff --name-only HEAD^1 HEAD) || all # cannot tell: run everything
           echo "$files"
           this='\.github/workflows/ci\.yml'
           # The pairing page's script (backend/) is tested against files the watch app shares with it: the test vector of
           # the relay envelope and the table of addresses (PigeonDrop/test/fixtures), so a change to those is a change to both.
-          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "watch:(PigeonDrop/|zepp-link/|device-lab/)" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
+          for area in "backend:(backend/|PigeonDrop/test/fixtures/)" "server:server/" "watch:(PigeonDrop/|zepp-link/|device-lab/)" "scripts:\.github/scripts/" "stt:stt/" "shell:.*\.sh$"; do
             if grep -Eq "^(${area#*:}|${this}$)" <<< "$files"; then value=true; else value=false; fi
             echo "${area%%:*}=$value" | tee -a "$GITHUB_OUTPUT"
           done
@@ -132,6 +133,38 @@ jobs:
       - name: Build the Docker image
         if: github.event_name == 'pull_request'
         run: docker build --tag pigeondrop-backend .
+
+  # The open server that people run themselves (server/). It is not deployed from here.
+  server:
+    name: Open server
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: golangci-lint (with gofmt and vet)
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.15.0
+          working-directory: server
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: Tests (with the race detector)
+        run: go test -race ./...
+      - name: Build and start the Docker image
+        run: |
+          docker build --tag open-server .
+          docker run -d --name open-server open-server
+          for _ in $(seq 20); do docker exec open-server /server healthcheck && exit 0; sleep 1; done
+          docker logs open-server; exit 1
 
   # Tests and build of the watch app in one job: the minutes are billed per job, rounded up, and each job pays for
   # its own start and checkout.
