@@ -137,7 +137,8 @@ The repository `b2` exists already (its address must start with `s3:`, otherwise
 | Paths | `/backup/pigeondrop-db` and `/backup/pigeondrop-data` (two paths in one plan: one snapshot holds a consistent pair) |
 | Excludes | `.tmp-*` (temporary files the server writes a recording into while it is being received) |
 | Schedule | cron `20 5 * * *`: the server's local time, after the dump all year round (see the timetable above) |
-| Retention | by time: daily 7, weekly 4, **monthly 0**. The oldest copy is then about 30 days old, which is what people are told about a deleted account |
+| Retention | by time: daily 7, weekly 4, **monthly 0**. The oldest copy is then about three weeks old |
+| Prune (a setting of the repository) | every week, `0 6 * * 0` in the server's local time, with *max unused* 0%. An expired snapshot only disappears from the list; its data is in the bucket until a prune. With both, what is deleted on the server is gone from the bucket within 30 days, which is what people are told. Backrest's usual monthly prune that leaves 10% unused does not keep that promise |
 | Hooks | Healthchecks for this plan (a separate check: a period of 1 day and a grace of a couple of hours). A Telegram hook on the repository `b2` covers the errors of all the plans; its template has to escape the text (see "When the copies stop") |
 
 Both pings are needed and neither replaces the other: the plan's ping is silent when a snapshot did not reach B2; the script's ping is silent when the dump is stale. If the timer stops, Backrest goes on night after night snapshotting the same old file and reporting success.
@@ -175,7 +176,8 @@ A copy that was never restored is not a copy. Do it once now, again after a new 
    | `the dump is older than 36 hours` | the dump timer stopped and restic went on snapshotting an old file. `--allow-stale` is for knowingly restoring an old snapshot |
    | `the dump did not load` | the dump is damaged; `psql` stopped at the first error |
    | `restored N rows, the dump held M` | rows were lost in the restore |
-   | `missing` / `wrong size` / `not an Ogg file` | the recordings volume was not copied, or not all of it |
+   | `missing` / `wrong size` / `not an Ogg file` | the recordings volume was not copied, or not all of it. One or two `missing` can also be recordings that were deleted between the dump and the plan (up to 65 minutes in winter): they are in the dump without their file and the copy is fine |
+   | every file has a `wrong size`, 36 bytes too many | the recordings are encrypted and the script on the VPS is a version from before encryption: copy the scripts again (step 1 of the installation) |
    | `N of them are encrypted` | a warning: the script has no key, so it looked only at the size. The next step opens them |
    | `N file(s) have no row` | a warning, not an error: uploads around the moment of the snapshot |
 
@@ -228,18 +230,19 @@ The order, and what to have at hand:
 ## Good to know before a public service
 
 - **Voice recordings are personal data.** The bucket is in `eu-central-003` (the EU) and restic encrypts on the client side, a good option for a European audience.
-- **A deleted recording or account stays in the copies** until they expire: about 30 days with the retention above (it used to be `monthly 12`, a year). Old monthly snapshots do not go by themselves when the plan is changed: run *Prune* once after it and look in the list of snapshots that none is older. If the bucket keeps old versions of files, its lifecycle rule has to remove them too.
+- **A deleted recording or account stays in the copies** until they expire and are pruned: within 30 days with the retention and the weekly prune above (it used to be `monthly 12`, a year). After the plan is changed, look in the list of snapshots that none is older. If the bucket keeps old versions of files, its lifecycle rule has to remove them too.
 - While there are few recordings the copy costs next to nothing (restic stores every file once, and recordings do not change). The server's limit is 100 MiB of recordings per account.
 
 ## What is verified and what is not
 
 **On the VPS** (as reported by the maintainer, 2026-10-09): the scripts are installed, the dump timer and the plan `b2-pigeondrop` in Backrest are set up and a restore of a snapshot was checked. Backrest's mounts are in `/opt/backrest/docker-compose.yaml` (there is no separate override file). The output of the check and the layout of the restored folder were not seen and are not recorded in the repository.
 
-**On the VPS, 2027-01-02:** the bucket was emptied except for `config` and `keys`, the three plans made new snapshots in it, and `pigeondrop-restore-check.sh` passed on the restored `pigeondrop` snapshot (276 recordings, schema version 13, nothing encrypted yet). A test alert was accepted by Telegram. On this server the plan is called `pigeondrop` and the repository `b2-storage`, not `b2-pigeondrop` and `b2` as above.
+**On the VPS, 2027-01-02:** the bucket was emptied except for `config` and `keys`, the three plans made new snapshots in it, and `pigeondrop-restore-check.sh` passed on the restored `pigeondrop` snapshot (276 recordings, schema version 13). A test alert was accepted by Telegram. On this server the plan is called `pigeondrop` and the repository `b2-storage`, not `b2-pigeondrop` and `b2` as above. Encryption was switched on the same day. A snapshot made after it passed the same check, and its recordings are byte for byte the live ones, which `pigeondrop encryption check` opened (276 recordings and 276 transcripts, 0 problems).
 
 **By a test**, `tools/backup/test/test-backup.sh`, on a real PostgreSQL 17 in Docker (the real migrations, `pg_dump`, `psql`, `docker exec`): the dump and its `BACKUP_INFO`, every kind of dump failure, the choice of the server, reading the settings from the file, a restore, every way a restore can be broken (see the table above) and loading the dump into an empty server as the application's role (step 4 of "from scratch"). The test runs in CI together with `shellcheck` (the "Backup scripts" job). The test was checked by breaking things: 21 protections in the scripts were broken one at a time (the completeness check of the dump, finding the container, comparing rows and files, protecting the live database, reading the settings and others), and each time the test failed.
 
 **Not verified:**
+- Opening a restored snapshot with the key from the password manager (step 4 of the restore check).
 - Restoring from scratch after losing the server (the section above) as a whole: loading a dump as the role (in the test) and restoring a snapshot on a live VPS were checked, but not setting up a new server.
 - That snapshots older than 30 days are really gone after the retention was shortened (see "Good to know before a public service").
 
