@@ -2,7 +2,7 @@
 
 [Russian](privacy.ru.md)
 
-PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUPPORT_EMAIL}}.
+PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: support@siftworks.org.
 
 ## In short
 
@@ -30,7 +30,7 @@ PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUP
 - how much of your audio was turned into text today, for the daily limit;
 - if you link Telegram: the number of the chat, your Telegram user name and first name, and which messages were sent.
 
-*Technical data.* Your network (IP) address is used to deliver the answers. To stop abuse, the server counts attempts by network address and, for sign-in and codes, by email address. These counts are only in its memory and not in the database, for about a day at most. The server's log has times, sizes, errors and the internal numbers of accounts, watches and recordings, but not your email address and not the contents of recordings or texts. Log entries stay after an account is deleted, for {{LOG_RETENTION}}.
+*Technical data.* Your network (IP) address is used to deliver the answers. To stop abuse, the server counts attempts by network address and, for sign-in and codes, by email address. These counts are only in its memory and not in the database, for about a day at most. The server's log has times, sizes, errors and the internal numbers of accounts, watches and recordings, but not your email address and not the contents of recordings or texts. Log entries stay after an account is deleted, until newer ones push them out (only the latest 30 MB are kept).
 
 *On the web page.* One cookie keeps you signed in, for at most 90 days, or 30 days without use. The browser also remembers the language you chose. There are no tracking cookies.
 
@@ -39,9 +39,10 @@ PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: {{SUP
 ## Who else receives data
 
 - *Telegram*, only if you link a chat: the voice message and its text. Telegram's privacy policy applies to them there.
-- *{{MAIL_SERVICE}}*: your email address and the letters we send you: codes, and a note if somebody registers with an address that already has an account.
-- *{{HOSTING}}*, where the server runs, in {{SERVER_COUNTRY}}.
-- *{{BACKUP_PLACE}}*, where the backups are kept.
+- *Resend* (USA; the letters are sent from Ireland, its records are kept in the USA): your email address and the letters we send you: codes, and a note if somebody registers with an address that already has an account.
+- *Contabo* (Germany), where the server runs, in the European Union.
+- *Backblaze* (USA), where the backups are kept, in its data centre in the European Union. They are encrypted before they are sent there.
+- *Cloudflare* and *Google* (USA), only if you write to our support address: the first forwards the letter, in the mailbox of the second we read it.
 
 We give data to nobody else unless the law obliges us to.
 
@@ -52,14 +53,14 @@ Everything between your phone or browser and the server goes over HTTPS. Recordi
 ## How long
 
 - Recordings and texts: until you delete them, or until the oldest make room for new ones when the 100 MB of the account are full.
-- Codes sent by email: an hour at most, and until the next clean-up.
+- Codes sent by email: an hour at most, and until the next clean-up. The mail service keeps the letters for 30 days.
 - The account and the rest: until you delete the account on the web page. That works at once.
 - Backups: what you delete disappears from them within 30 days.
 - Messages in your Telegram chat stay until they are deleted there. Unlinking removes the link, not the messages.
 
 ## What you can do yourself
 
-On the web page: download all recordings with their texts, delete single ones or all, unlink Telegram, remove a watch, change the password, delete the account. For anything else, such as a copy or a correction of other data, write to {{SUPPORT_EMAIL}}.
+On the web page: download all recordings with their texts, delete single ones or all, unlink Telegram, remove a watch, change the password, delete the account. For anything else, such as a copy or a correction of other data, write to support@siftworks.org.
 
 ## A server of your own
 

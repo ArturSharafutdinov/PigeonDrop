@@ -39,4 +39,4 @@ GOOD TO KNOW
 SPEECH RECOGNITION
 It runs on the PigeonDrop server, not at an outside AI service, with the model NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0).
 
-The app is free and has no advertising. Questions and problems: {{SUPPORT_EMAIL}}
+The app is free and has no advertising. Questions and problems: support@siftworks.org
