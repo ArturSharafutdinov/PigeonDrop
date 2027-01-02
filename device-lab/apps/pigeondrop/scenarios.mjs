@@ -86,7 +86,7 @@ export const scenarios = [
       s.server.exchange = 'ok'
       await s.press('connection.personal')
       s.check('the confirmation opens', await s.waitFor(() => s.watch.screen().page.includes('server')), { actual: s.watch.screen().page })
-      s.check('the confirmation shows the host', await s.waitFor(() => s.texts().some((x) => x.includes('drop.example.org'))), { actual: s.texts() })
+      s.check('the confirmation shows the host', await s.waitFor(() => s.texts().some((x) => x.split('\n').some((line) => line.trim() === 'drop.example.org'))), { actual: s.texts() })
       await s.shot('confirmation')
       s.check('the token is stored and the code is gone', s.server.settings.serverToken === 'own_' + 'y'.repeat(40) && s.server.settings.setupCode === '', { actual: s.server.settings })
       s.check('the code is sent to the entered server', s.server.exchanges.every((e) => e.url === 'https://drop.example.org/connect/token' && e.data.code === 'code-1' && e.data.grant_type === 'setup_code'), { actual: s.server.exchanges[0] })
