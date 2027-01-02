@@ -2,6 +2,8 @@ module github.com/ArturSharafutdinov/PigeonDrop/server
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	golang.org/x/crypto v0.62.0
 	modernc.org/sqlite v1.64.0

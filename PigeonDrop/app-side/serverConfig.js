@@ -51,7 +51,11 @@ function exchange(url, code) {
     }),
     EXCHANGE_TIMEOUT_MS,
   )
-    .then((res) => (typeof res.body === 'string' ? JSON.parse(res.body) : res.body))
+    .then((res) => {
+      // Only the server's own "no" means that the link is used up: after a failure of the server it may still be good.
+      if (res.status !== 200 && res.status !== 400) throw new Error('server: HTTP ' + res.status)
+      return typeof res.body === 'string' ? JSON.parse(res.body) : res.body
+    })
     .then(
       (data) => {
         const token = data && typeof data.access_token === 'string' ? data.access_token : ''
