@@ -2,11 +2,11 @@
 Description=Daily PigeonDrop database dump
 
 [Timer]
-# 03:15 UTC. The Backrest plan that snapshots it runs at 03:20 and the whole-server `vps` plan at 03:30, after
-# Coolify's own dump (02:00) and the dumps and plans of other projects on the same server (03:00 to 03:15). The dump
+# 03:15 UTC. The Backrest plan that snapshots it must run after it: Backrest reads its cron in the server's local
+# time, not in UTC (05:20 there is after this dump in winter and in summer). See the timetable in README.md. The dump
 # takes about a second.
 #
-# It goes right BEFORE its plan, not hours earlier, because the plan snapshots the recordings volume too and the two
+# It goes shortly BEFORE its plan, not many hours earlier, because the plan snapshots the recordings volume too and the two
 # must describe the same moment as closely as possible. The order inside the pair matters: the server writes a
 # recording's file before its row, so an upload between the two leaves a file without a row (harmless), while the
 # other order would leave rows whose files are missing.

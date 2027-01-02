@@ -10,20 +10,22 @@ systemd timer (03:15 UTC)
        └─ docker exec <postgres> pg_dump  →  /var/backups/pigeondrop/pigeondrop.sql
                                               /var/backups/pigeondrop/BACKUP_INFO
 
-Backrest, plan `b2-pigeondrop` (03:20 UTC), repository `b2`
+Backrest, plan `b2-pigeondrop` (05:20 server time, after the dump), repository `b2`
   ├─ /backup/pigeondrop-db    ←  /var/backups/pigeondrop                      (read only)
   └─ /backup/pigeondrop-data  ←  /var/lib/docker/volumes/<volume>/_data       (read only)
 ```
 
-A suggested timetable on a shared VPS (UTC):
+A suggested timetable on a shared VPS whose clock is in Central Europe (UTC+1 in winter, UTC+2 in summer):
 
 | Time | What |
 |---|---|
-| 02:00 | Coolify copies its own database |
-| 03:00 | another project's dump |
-| 03:15 | another project's short plan (seconds) and **the PigeonDrop dump** |
-| 03:20 | **the plan `b2-pigeondrop`** |
-| 03:30 | the plan `vps` (the whole server) |
+| 03:00 UTC (04:00 / 05:00 on the server) | another project's dump |
+| 03:15 UTC (04:15 / 05:15 on the server) | **the PigeonDrop dump** |
+| 05:15 server time | another project's short plan (seconds) |
+| 05:20 server time | **the plan `b2-pigeondrop`** |
+| 05:30 server time | the plan `vps` (the whole server) |
+
+**The two halves keep different clocks.** The timer's time is UTC. Backrest reads a plan's cron in the server's local time, and choosing UTC as the plan's clock did not change that (seen on the VPS, 2027-01-02, Backrest 1.14.1: the log line `scheduled task` gives the real time of the next run). `20 3 * * *` on a server in Central Europe therefore ran before the dump and every snapshot held the database of the day before. Choose a time that is after the dump in winter and in summer, and look at that log line after every change.
 
 The plans write to one repository, and `forget`/`prune` take an exclusive lock on it, so plans must not start in the same minute. This plan runs after the other project's short one and before the big `vps` one: ten minutes separate it from `vps`, which grows with the server.
 
@@ -33,7 +35,7 @@ The plans write to one repository, and `forget`/`prune` take an exclusive lock o
 - **`pigeondrop-restore-check.sh`** (by hand, after a restore) loads the dump from a snapshot into a *separate* database `pigeondrop_restore_test` (never the live one), compares the row counts with `BACKUP_INFO`, and checks the file of every recording: it exists, its size equals `bytes_received` from the row, and an Ogg file starts with `OggS`. Files without a row it only counts: the server writes the file before the row, so an upload at the moment of the snapshot leaves such a file, which is harmless.
 - **`pigeondrop-backup-common.sh`** is the shared code: finding the PostgreSQL container by its Coolify label (not by name: the name has a UUID and a deployment timestamp; more than one matching container is an error, not "I will take any") and working with it through `docker exec` (the password is taken from the container's own environment and never appears on the host).
 
-The order "the dump first, the files after" is deliberate. The server writes a recording's file before its row. If the dump is taken before the files, every row of the dump has a file, except recordings deleted in between; the other way round, rows without a file appear with any upload in between. Uploads are more frequent than deletions, so the dump comes first and five minutes before the plan.
+The order "the dump first, the files after" is deliberate. The server writes a recording's file before its row. If the dump is taken before the files, every row of the dump has a file, except recordings deleted in between; the other way round, rows without a file appear with any upload in between. Uploads are more frequent than deletions, so the dump comes first and the plan follows it.
 
 ## Installation (once, on the VPS)
 
@@ -114,7 +116,7 @@ cd /opt/backrest && cp docker-compose.yaml docker-compose.yaml.bak
 
 (These are lines for the file, not commands: replace `<volume-name>` with the name from the answer above. If you do have a separate `docker-compose.override.yaml`, the same two lines can go there: Compose merges `volumes` by the path inside the container.)
 
-Check the result (this command starts nothing): all the old mounts must stay in the list, plus the two new ones. Recreating the container interrupts a running snapshot, so do not apply it around 03:00 to 03:40 UTC:
+Check the result (this command starts nothing): all the old mounts must stay in the list, plus the two new ones. Recreating the container interrupts a running snapshot, so do not apply it while the plans run:
 
 ```bash
 docker compose config
@@ -134,13 +136,23 @@ The repository `b2` exists already (its address must start with `s3:`, otherwise
 | Repo | `b2` |
 | Paths | `/backup/pigeondrop-db` and `/backup/pigeondrop-data` (two paths in one plan: one snapshot holds a consistent pair) |
 | Excludes | `.tmp-*` (temporary files the server writes a recording into while it is being received) |
-| Schedule | cron `20 3 * * *` (UTC, like the other plans) |
+| Schedule | cron `20 5 * * *`: the server's local time, after the dump all year round (see the timetable above) |
 | Retention | by time: daily 7, weekly 4, **monthly 0**. The oldest copy is then about 30 days old, which is what people are told about a deleted account |
-| Hooks | Healthchecks for this plan (a separate check: a period of 1 day and a grace of a couple of hours). A Telegram hook on the repository `b2` already covers the errors of all the plans |
+| Hooks | Healthchecks for this plan (a separate check: a period of 1 day and a grace of a couple of hours). A Telegram hook on the repository `b2` covers the errors of all the plans; its template has to escape the text (see "When the copies stop") |
 
 Both pings are needed and neither replaces the other: the plan's ping is silent when a snapshot did not reach B2; the script's ping is silent when the dump is stale. If the timer stops, Backrest goes on night after night snapshotting the same old file and reporting success.
 
 Run the plan by hand (**Backup now**). The **Snapshot Browser** must show `/backup/pigeondrop-db/pigeondrop.sql`, `BACKUP_INFO` and `/backup/pigeondrop-data/messages/…`.
+
+**The plan for the whole server.** If another plan copies all of `/var/lib/docker/volumes`, it has the recordings too. Exclude `/backup/volumes/*pigeondrop-data` there (they have their own plan), and give it the same retention: the files of the shared PostgreSQL are in it, and a copy kept for a year breaks the promise of 30 days. Exclude caches as well (`/backup/volumes/*netdatacache`, `/backup/volumes/buildx_buildkit*`): they change every night and fill the bucket.
+
+## When the copies stop
+
+On the VPS no copy was made from 2026-12-28 to 2027-01-02 and nobody noticed. What was learned:
+
+- **`storage cap exceeded`** in Backrest's log means that Backblaze takes no more files. Nothing works then, not even *Prune*, because restic first has to write a lock. Raise the cap (*Caps & Alerts* in Backblaze) for the time of a prune; after files are deleted Backblaze shows the new size within 24 hours and may refuse uploads for a while (on 2027-01-02: a few minutes).
+- **Never delete only a part of a restic repository by hand.** `data` without `index` is the dangerous case: if `index` stays, restic believes that the deleted pieces are still there, does not upload them again and reports success, and the new snapshots cannot be restored. To start anew, delete `data`, `index` and `snapshots` together and keep `config` and `keys`: the repository stays, empty and with the same password. Then make a snapshot and check a restore.
+- **The Telegram alert must be escaped.** An error of restic has text like `<lock/…>` in it. Telegram answered `400 Bad Request` to every such message, most likely because it is sent as HTML; with the text escaped a test alert was accepted. The template `{{ .Summary }}` therefore loses exactly the alerts that matter. Use `{{ printf "%.900s" .Summary | html }}` and try it with a plan whose path does not exist, such as `/backup/<alert-test>`.
 
 ## Checking a restore (mandatory)
 
@@ -222,6 +234,8 @@ The order, and what to have at hand:
 ## What is verified and what is not
 
 **On the VPS** (as reported by the maintainer, 2026-10-09): the scripts are installed, the dump timer and the plan `b2-pigeondrop` in Backrest are set up and a restore of a snapshot was checked. Backrest's mounts are in `/opt/backrest/docker-compose.yaml` (there is no separate override file). The output of the check and the layout of the restored folder were not seen and are not recorded in the repository.
+
+**On the VPS, 2027-01-02:** the bucket was emptied except for `config` and `keys`, the three plans made new snapshots in it, and `pigeondrop-restore-check.sh` passed on the restored `pigeondrop` snapshot (276 recordings, schema version 13, nothing encrypted yet). A test alert was accepted by Telegram. On this server the plan is called `pigeondrop` and the repository `b2-storage`, not `b2-pigeondrop` and `b2` as above.
 
 **By a test**, `tools/backup/test/test-backup.sh`, on a real PostgreSQL 17 in Docker (the real migrations, `pg_dump`, `psql`, `docker exec`): the dump and its `BACKUP_INFO`, every kind of dump failure, the choice of the server, reading the settings from the file, a restore, every way a restore can be broken (see the table above) and loading the dump into an empty server as the application's role (step 4 of "from scratch"). The test runs in CI together with `shellcheck` (the "Backup scripts" job). The test was checked by breaking things: 21 protections in the scripts were broken one at a time (the completeness check of the dump, finding the container, comparing rows and files, protecting the live database, reading the settings and others), and each time the test failed.
 
