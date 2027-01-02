@@ -1,6 +1,6 @@
 # Store listing, English
 
-For the release form in the Zepp Developer Console ([publishing.md](../publishing.md)). `{{...}}` has to be filled in first; the text describes a server with open registration.
+For the release form in the Zepp Developer Console ([publishing.md](../publishing.md)). The text describes a server with open registration.
 
 ## Name
 
@@ -39,4 +39,4 @@ GOOD TO KNOW
 SPEECH RECOGNITION
 It runs on the PigeonDrop server, not at an outside AI service, with the model NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0).
 
-The app is free and has no advertising. Questions and problems: {{SUPPORT_EMAIL}}
+The app is free and has no advertising. Questions and problems: support@siftworks.org

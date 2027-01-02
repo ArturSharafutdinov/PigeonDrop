@@ -230,7 +230,7 @@ The order, and what to have at hand:
 ## Good to know before a public service
 
 - **Voice recordings are personal data.** The bucket is in `eu-central-003` (the EU) and restic encrypts on the client side, a good option for a European audience.
-- **A deleted recording or account stays in the copies** until they expire and are pruned: within 30 days with the retention and the weekly prune above (it used to be `monthly 12`, a year). After the plan is changed, look in the list of snapshots that none is older. If the bucket keeps old versions of files, its lifecycle rule has to remove them too.
+- **A deleted recording or account stays in the copies** until they expire and are pruned: within 30 days with the retention and the weekly prune above (it used to be `monthly 12`, a year). After the plan is changed, look in the list of snapshots that none is older. If the bucket keeps old versions of files, its lifecycle rule has to remove them too: in Backblaze choose *Keep only the last version* (so it is set on the PigeonDrop bucket, seen on 2027-01-02).
 - While there are few recordings the copy costs next to nothing (restic stores every file once, and recordings do not change). The server's limit is 100 MiB of recordings per account.
 
 ## What is verified and what is not
