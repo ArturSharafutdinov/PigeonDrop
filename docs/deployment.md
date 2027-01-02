@@ -232,7 +232,7 @@ Codes that confirm a new address and reset a forgotten password. Without this st
    ```bash
    docker exec <ID> /pigeondrop mail check you@example.com
    ```
-   `ok` means that the service took the letter; look whether it arrived and not among the spam. `sign in` in the error means a wrong name or password, `sender` or `recipient` usually a domain that is not verified yet, `i/o timeout` that outgoing connections to that port are closed (try the other one of 465 and 587).
+   `ok` means that the service took the letter; look whether it arrived and not among the spam. `sign in` in the error means a wrong name or password, `sender` or `recipient` usually a domain that is not verified yet, `i/o timeout` that outgoing connections to that port are closed (try the other one of 465 and 587). A letter that came back puts the address on the service's suppression list, and later letters to it are not sent although the check says `ok`: in Resend look at *Emails* and take the address off under *Suppressions*.
 6. **Keep addresses out of the database's log.** When PostgreSQL refuses a row it writes the row's values into its own log, and that can be an email address. As the superuser, for this database only:
    ```sql
    ALTER DATABASE pigeondrop SET log_error_verbosity = terse;
