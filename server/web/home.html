@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PigeonDrop</title><link rel="stylesheet" href="/style.css"><main>
+<h1>Recordings</h1>
+{{range .Recordings}}<section><p>{{time .Received}} <span class="quiet">{{kb .Size}}</span></p>
+<audio controls preload="none" src="/recordings/{{.ID}}"></audio>
+<form method="post" action="/recordings/{{.ID}}/delete"><a href="/recordings/{{.ID}}?download">Download</a> <button class="small">Delete</button></form></section>
+{{else}}<p class="quiet">Nothing yet. Connect a watch and record something.</p>{{end}}
+<h2>Watches</h2>
+{{range .Watches}}<form method="post" action="/watches/{{.ID}}/remove"><span>Connected {{time .Created}}, {{if .Used.IsZero}}not used yet{{else}}last used {{time .Used}}{{end}}</span> <button class="small">Disconnect</button></form>
+{{else}}<p class="quiet">No watch is connected.</p>{{end}}
+<p>In the Zepp app open the settings of PigeonDrop, enter the address of this page and press Connect. Or take a link that has everything in it:</p>
+<form method="post" action="/setup-link"><button>Link for a watch</button></form>
+<form method="post" action="/logout"><button class="small">Sign out</button></form></main></html>

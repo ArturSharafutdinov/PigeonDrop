@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; font: 17px/1.5 system-ui, sans-serif }
+body { margin: 0 }
+main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem }
+h1 { font-size: 1.5rem } h2 { font-size: 1.2rem; margin-top: 2.5rem }
+label { display: block } input, textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; padding: .6rem; margin: .3rem 0 1rem }
+button { font: inherit; padding: .7rem 1.4rem; border: 0; border-radius: .5rem; background: #1a63d8; color: #fff }
+button.small { padding: .3rem .8rem; font-size: .9rem; background: #6b7280 }
+section { border-top: 1px solid #8884; padding: .5rem 0 } audio { width: 100% }
+.quiet { opacity: .7; font-size: .9rem } .problem { color: #d93025; font-weight: 600 }
