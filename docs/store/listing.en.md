@@ -1,6 +1,6 @@
 # Store listing, English
 
-For the release form in the Zepp Developer Console ([publishing.md](../publishing.md)). `{{...}}` has to be filled in first; the text describes a server with open registration.
+For the release form in the Zepp Developer Console ([publishing.md](../publishing.md)). The text describes a server with open registration.
 
 ## Name
 

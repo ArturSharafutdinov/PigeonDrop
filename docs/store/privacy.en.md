@@ -2,7 +2,7 @@
 
 [Russian](privacy.ru.md)
 
-PigeonDrop is run by {{OPERATOR}}. Questions and requests about your data: support@siftworks.org.
+PigeonDrop is run by Siftworks (Artur Sharafutdinov, a private person). Questions and requests about your data: support@siftworks.org.
 
 ## In short
 
@@ -72,4 +72,4 @@ You decide whom you record. Ask people before you do; in many countries the law 
 
 ## Changes
 
-When this statement changes, the new text and its date appear here. Date: {{DATE}}.
+When this statement changes, the new text and its date appear here. Date: 2 January 2027.

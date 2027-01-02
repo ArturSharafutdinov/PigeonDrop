@@ -25,7 +25,7 @@ Free apps can be published by an individual anywhere. The store's own paid chann
 | Store icon: 240 × 240 px PNG, a circle, transparent outside | Done: [`store/icon-240.png`](store/icon-240.png) |
 | Screenshots: 360 × 360 px PNG of the real interface, transparent outside the circle, three or more, in the language of the listing | Done for the current version: four in English and four in Russian in [`store/screenshots/`](store/screenshots), from the Active 2 (Round) in the device lab. To be made again for the version that is submitted |
 | Name, short and full description in each language, with a working support email | Written: [English](store/listing.en.md), [Russian](store/listing.ru.md), with `support@siftworks.org`, which is forwarded to the operator |
-| Privacy statement: what is collected, how it is used, who gets it | Written from the code: [English](store/privacy.en.md), [Russian](store/privacy.ru.md). **The operator's name and the date are missing**, and it has not been checked by a lawyer |
+| Privacy statement: what is collected, how it is used, who gets it | Written from the code: [English](store/privacy.en.md), [Russian](store/privacy.ru.md). Filled in on 2027-01-02 for the public server; it has not been checked by a lawyer |
 | Only the needed permissions | Done: the microphone only |
 | No secrets in the package, HTTPS only | Done. The package does contain `SERVER_URL`, which is public by nature |
 | External AI or model services are named | Done in the description: recognition runs on the PigeonDrop server, with the model credited |
@@ -34,7 +34,7 @@ Zepp offers a checker for these rules, `pre_publish_check.mjs` in [`zepp-health/
 
 ## The listing and the privacy statement
 
-The privacy statement has two blanks left: `{{OPERATOR}}` and `{{DATE}}`. The other details describe the public PigeonDrop server as it was on 2027-01-02: hosting at Contabo in its region "EU" (its panel names no country; Contabo's site says Germany, the route from the server points to Lauterbourg in France, so the statement says "the European Union"), backups at Backblaze in `eu-central-003`, letters through Resend, and Docker's log limit of 3 files of 10 MB for each container. Whoever changes one of them changes the statement too. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
+The privacy statement names the operator, and its details describe the public PigeonDrop server as it was on 2027-01-02: hosting at Contabo in its region "EU" (its panel names no country; Contabo's site says Germany, the route from the server points to Lauterbourg in France, so the statement says "the European Union"), backups at Backblaze in `eu-central-003`, letters through Resend, and Docker's log limit of 3 files of 10 MB for each container. Whoever changes one of them changes the statement too. What the form says about the length of the texts is not in Zepp's documentation; they may have to be shortened.
 
 The statement was written from the code on 2027-01-01. A change to what the server stores, logs or sends on has to change it too, in both languages. It has **not been checked by a lawyer**.
 
@@ -55,7 +55,7 @@ node scripts/store-screenshots.mjs device-lab/out/<run>
 
 ## Before submitting
 
-- Fill in the blanks in `docs/store/` and make the screenshots again.
+- Read the texts in `docs/store/` against the server as it is, and make the screenshots again.
 - Raise `version.name` and `version.code` in `app.json`, and `version` in `package.json`.
 - Build with the real `config.js` and check that `SERVER_URL` is the public server.
 - Decide about the intermediate products: by default the `.zab` carries them, and Zepp may then rebuild the app for new watches by itself. `zeus prune --ip` removes them, and then every new kind of watch needs an upload.
